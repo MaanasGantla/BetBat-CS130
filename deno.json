@@ -1,0 +1,8 @@
+{
+  "lint": {
+    "exclude": ["web/"]
+  },
+  "test": {
+    "exclude": ["web/"]
+  }
+}
