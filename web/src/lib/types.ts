@@ -9,6 +9,7 @@ export interface User {
   username: string;
   avatarUrl: string;
   balance: number;
+  groupIds: string[];
   created_at: Timestamp;
 }
 
@@ -23,8 +24,15 @@ export interface Group {
 
 // groups/{groupId}/members/{userId}
 export interface GroupMember {
+  userId: string;
   role: UserRole;
   joined_at: Timestamp;
+}
+
+// invites/{code}
+export interface Invite {
+  groupId: string;
+  groupName: string;
 }
 
 // markets/{marketId}
