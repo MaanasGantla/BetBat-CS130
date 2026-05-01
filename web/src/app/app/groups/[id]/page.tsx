@@ -1,4 +1,11 @@
+"use client";
+
+import { useState, useEffect } from "react";
+import { useParams } from "next/navigation";
 import Link from "next/link";
+import { doc, getDoc } from "firebase/firestore";
+import { db } from "../../../../lib/firebase";
+import type { Group } from "../../../../lib/types";
 
 const demoMarkets = [
   {
@@ -30,26 +37,47 @@ const demoMarkets = [
   },
 ];
 
-const groupNames: Record<string, string> = {
-  "group-1": "Roommates",
-  "group-2": "CS130 Team 11",
-  "group-3": "Soccer Friends",
-};
-
 function oddsLabel(pool: number, total: number) {
   if (total === 0) return "—";
   return Math.round((pool / total) * 100) + "%";
 }
 
-export default async function GroupFeedPage({ params }: { params: Promise<{ id: string }> }) {
-  const { id } = await params;
-  const groupName = groupNames[id] ?? id;
+export default function GroupFeedPage() {
+  const { id } = useParams<{ id: string }>();
+  const [group, setGroup] = useState<(Group & { id: string }) | null>(null);
+  const [showInvite, setShowInvite] = useState(false);
+  const [copied, setCopied] = useState(false);
+
+  useEffect(() => {
+    getDoc(doc(db, "groups", id)).then((snap) => {
+      if (snap.exists()) setGroup({ id: snap.id, ...snap.data() } as Group & { id: string });
+    });
+  }, [id]);
+
+  const inviteLink = group
+    ? `${window.location.origin}/join/${group.inviteCode}`
+    : null;
+
+  async function handleCopy() {
+    if (!inviteLink) return;
+    await navigator.clipboard.writeText(inviteLink);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
+  }
 
   return (
     <div className="relative">
-      <div className="mb-5">
-        <h1 className="text-2xl font-extrabold">{groupName}</h1>
-        <p className="mt-1 text-sm text-zinc-500">Open markets · demo data</p>
+      <div className="mb-5 flex items-start justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-extrabold">{group?.name ?? "Loading…"}</h1>
+          <p className="mt-1 text-sm text-zinc-500">Open markets · demo data</p>
+        </div>
+        <button
+          onClick={() => setShowInvite(true)}
+          className="shrink-0 rounded-lg border border-zinc-300 bg-white px-3 py-1.5 text-sm font-semibold hover:bg-zinc-50"
+        >
+          Invite
+        </button>
       </div>
 
       <div className="flex flex-col gap-4">
@@ -85,12 +113,7 @@ export default async function GroupFeedPage({ params }: { params: Promise<{ id: 
                   {m.recentBets.map((b, i) => (
                     <div key={i} className="flex items-center justify-between text-sm">
                       <span className="font-medium text-zinc-800">{b.user}</span>
-                      <span
-                        className={[
-                          "font-semibold",
-                          b.outcome === "Yes" ? "text-emerald-600" : "text-red-500",
-                        ].join(" ")}
-                      >
+                      <span className={["font-semibold", b.outcome === "Yes" ? "text-emerald-600" : "text-red-500"].join(" ")}>
                         {b.outcome} · {b.amount} coins
                       </span>
                     </div>
@@ -109,6 +132,36 @@ export default async function GroupFeedPage({ params }: { params: Promise<{ id: 
       >
         + New Bet
       </Link>
+
+      {showInvite && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
+          onClick={(e) => { if (e.target === e.currentTarget) setShowInvite(false); }}
+        >
+          <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl">
+            <h2 className="text-lg font-extrabold">Invite to {group?.name}</h2>
+            <p className="mt-1 text-sm text-zinc-500">
+              Share this link — anyone with it can join.
+            </p>
+            <div className="mt-4 flex items-center gap-2 rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-2">
+              <span className="flex-1 truncate font-mono text-sm">{inviteLink ?? "Loading…"}</span>
+              <button
+                onClick={handleCopy}
+                disabled={!inviteLink}
+                className="shrink-0 rounded-md bg-zinc-900 px-2 py-1 text-xs font-semibold text-white disabled:opacity-40"
+              >
+                {copied ? "Copied!" : "Copy"}
+              </button>
+            </div>
+            <button
+              onClick={() => setShowInvite(false)}
+              className="mt-4 w-full rounded-lg bg-zinc-100 py-2 text-sm font-semibold hover:bg-zinc-200"
+            >
+              Close
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

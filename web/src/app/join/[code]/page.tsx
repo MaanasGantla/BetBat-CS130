@@ -1,0 +1,163 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { useParams, useRouter } from "next/navigation";
+import {
+  doc, getDoc, setDoc, updateDoc, arrayUnion,
+} from "firebase/firestore";
+import { db } from "../../../lib/firebase";
+import { useAuth } from "../../../lib/AuthContext";
+import type { Invite } from "../../../lib/types";
+
+type JoinState = "loading" | "found" | "not-found" | "already-member" | "joining" | "done" | "error";
+
+export default function JoinPage() {
+  const { code } = useParams<{ code: string }>();
+  const { user, loading: authLoading, signInWithGoogle } = useAuth();
+  const router = useRouter();
+  const [state, setState] = useState<JoinState>("loading");
+  const [invite, setInvite] = useState<Invite | null>(null);
+
+  useEffect(() => {
+    if (authLoading) return;
+    if (!user) {
+      setState("found"); // show sign-in prompt without querying
+      return;
+    }
+    lookupInvite();
+  }, [user, authLoading]);
+
+  async function lookupInvite() {
+    setState("loading");
+    const snap = await getDoc(doc(db, "invites", code.toUpperCase()));
+    if (!snap.exists()) {
+      setState("not-found");
+      return;
+    }
+    const data = snap.data() as Invite;
+    setInvite(data);
+
+    const memberSnap = await getDoc(doc(db, "groups", data.groupId, "members", user!.uid));
+    if (memberSnap.exists()) {
+      setState("already-member");
+      return;
+    }
+    setState("found");
+  }
+
+  async function handleJoin() {
+    if (!user || !invite) return;
+    setState("joining");
+    try {
+      const now = new Date();
+      await setDoc(doc(db, "groups", invite.groupId, "members", user.uid), {
+        userId: user.uid,
+        role: "member",
+        joined_at: now,
+      });
+      await updateDoc(doc(db, "users", user.uid), {
+        groupIds: arrayUnion(invite.groupId),
+      });
+      setState("done");
+      setTimeout(() => router.push(`/app/groups/${invite.groupId}`), 800);
+    } catch {
+      setState("error");
+    }
+  }
+
+  if (authLoading || state === "loading") {
+    return (
+      <main className="flex min-h-screen items-center justify-center">
+        <div className="h-8 w-8 animate-spin rounded-full border-4 border-zinc-200 border-t-zinc-900" />
+      </main>
+    );
+  }
+
+  return (
+    <main className="mx-auto flex min-h-screen max-w-sm flex-col items-center justify-center px-6 py-12">
+      <div className="w-full rounded-2xl border border-zinc-200 bg-white p-8 text-center shadow-sm">
+        {!user && (
+          <>
+            <div className="mb-4 text-5xl">🦇</div>
+            <h1 className="text-xl font-extrabold">You've been invited to BetBat</h1>
+            <p className="mt-2 text-sm text-zinc-500">
+              Sign in to join this group and start predicting with your friends.
+            </p>
+            <button
+              onClick={signInWithGoogle}
+              className="mt-6 w-full rounded-lg bg-zinc-900 px-4 py-2.5 text-sm font-semibold text-white hover:bg-zinc-700"
+            >
+              Continue with Google
+            </button>
+          </>
+        )}
+
+        {user && state === "not-found" && (
+          <>
+            <h1 className="text-xl font-extrabold">Invalid invite link</h1>
+            <p className="mt-2 text-sm text-zinc-500">
+              This link doesn't exist or may have expired.
+            </p>
+          </>
+        )}
+
+        {user && state === "already-member" && invite && (
+          <>
+            <h1 className="text-xl font-extrabold">Already a member</h1>
+            <p className="mt-2 text-sm text-zinc-500">
+              You're already in <span className="font-semibold">{invite.groupName}</span>.
+            </p>
+            <button
+              onClick={() => router.push(`/app/groups/${invite.groupId}`)}
+              className="mt-6 w-full rounded-lg bg-zinc-900 py-2.5 text-sm font-semibold text-white hover:bg-zinc-700"
+            >
+              Go to group
+            </button>
+          </>
+        )}
+
+        {user && state === "found" && invite && (
+          <>
+            <h1 className="text-xl font-extrabold">Join {invite.groupName}</h1>
+            <p className="mt-2 text-sm text-zinc-500">
+              You've been invited to join this group on BetBat.
+            </p>
+            <button
+              onClick={handleJoin}
+              className="mt-6 w-full rounded-lg bg-zinc-900 py-2.5 text-sm font-semibold text-white hover:bg-zinc-700"
+            >
+              Join group
+            </button>
+          </>
+        )}
+
+        {user && state === "joining" && (
+          <div className="flex flex-col items-center gap-3">
+            <div className="h-8 w-8 animate-spin rounded-full border-4 border-zinc-200 border-t-zinc-900" />
+            <p className="text-sm text-zinc-500">Joining…</p>
+          </div>
+        )}
+
+        {user && state === "done" && invite && (
+          <>
+            <h1 className="text-xl font-extrabold">Joined {invite.groupName}!</h1>
+            <p className="mt-2 text-sm text-zinc-500">Redirecting to your group…</p>
+          </>
+        )}
+
+        {user && state === "error" && (
+          <>
+            <h1 className="text-xl font-extrabold">Something went wrong</h1>
+            <p className="mt-2 text-sm text-zinc-500">Please try again or ask for a new link.</p>
+            <button
+              onClick={handleJoin}
+              className="mt-6 w-full rounded-lg bg-zinc-900 py-2.5 text-sm font-semibold text-white hover:bg-zinc-700"
+            >
+              Try again
+            </button>
+          </>
+        )}
+      </div>
+    </main>
+  );
+}

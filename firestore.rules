@@ -11,24 +11,37 @@ service cloud.firestore {
         exists(/databases/$(database)/documents/groups/$(groupId)/members/$(request.auth.uid));
     }
 
-    // users/{userId} — own document only; balance updated server-side
+    // users/{userId}
     match /users/{userId} {
       allow read: if isSignedIn() && request.auth.uid == userId;
       allow create: if isSignedIn() && request.auth.uid == userId;
-      allow update, delete: if false;
+      // Allow updating any field except balance and created_at (server-only)
+      allow update: if isSignedIn()
+        && request.auth.uid == userId
+        && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['balance', 'created_at']);
+      allow delete: if false;
     }
 
-    // groups/{groupId} — readable by members; created by any signed-in user
+    // groups/{groupId}
     match /groups/{groupId} {
       allow read: if isGroupMember(groupId);
       allow create: if isSignedIn();
       allow update, delete: if false;
 
-      // members subcollection — server-side writes only
+      // members subcollection — users can add themselves; can read own doc or if already a member
       match /members/{memberId} {
-        allow read: if isGroupMember(groupId);
-        allow write: if false;
+        allow read: if isGroupMember(groupId)
+          || (isSignedIn() && request.auth.uid == memberId);
+        allow create: if isSignedIn() && request.auth.uid == memberId;
+        allow update, delete: if false;
       }
+    }
+
+    // invites/{code} — public invite lookup; only stores groupId + name, no sensitive data
+    match /invites/{code} {
+      allow read: if true;
+      allow create: if isSignedIn();
+      allow update, delete: if false;
     }
 
     // markets/{marketId} — readable by group members; all writes server-side
