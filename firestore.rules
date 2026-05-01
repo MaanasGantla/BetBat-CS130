@@ -1,0 +1,58 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isGroupMember(groupId) {
+      return isSignedIn() &&
+        exists(/databases/$(database)/documents/groups/$(groupId)/members/$(request.auth.uid));
+    }
+
+    // users/{userId} — own document only; balance updated server-side
+    match /users/{userId} {
+      allow read: if isSignedIn() && request.auth.uid == userId;
+      allow create: if isSignedIn() && request.auth.uid == userId;
+      allow update, delete: if false;
+    }
+
+    // groups/{groupId} — readable by members; created by any signed-in user
+    match /groups/{groupId} {
+      allow read: if isGroupMember(groupId);
+      allow create: if isSignedIn();
+      allow update, delete: if false;
+
+      // members subcollection — server-side writes only
+      match /members/{memberId} {
+        allow read: if isGroupMember(groupId);
+        allow write: if false;
+      }
+    }
+
+    // markets/{marketId} — readable by group members; all writes server-side
+    match /markets/{marketId} {
+      allow read: if isSignedIn() && isGroupMember(resource.data.groupId);
+      allow write: if false;
+    }
+
+    // bets/{betId} — readable by signed-in users; all writes server-side
+    match /bets/{betId} {
+      allow read: if isSignedIn();
+      allow write: if false;
+    }
+
+    // votes/{voteId} — readable by signed-in users; all writes server-side
+    match /votes/{voteId} {
+      allow read: if isSignedIn();
+      allow write: if false;
+    }
+
+    // transactions/{txId} — users can only read their own
+    match /transactions/{txId} {
+      allow read: if isSignedIn() && resource.data.userId == request.auth.uid;
+      allow write: if false;
+    }
+  }
+}
