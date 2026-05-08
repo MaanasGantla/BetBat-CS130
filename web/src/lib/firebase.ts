@@ -1,6 +1,11 @@
 import { initializeApp, getApps, getApp } from "firebase/app";
-import { getAuth } from "firebase/auth";
-import { getFirestore } from "firebase/firestore";
+import { getAuth, connectAuthEmulator } from "firebase/auth";
+import {
+  initializeFirestore,
+  getFirestore,
+  connectFirestoreEmulator,
+  type Firestore,
+} from "firebase/firestore";
 
 const firebaseConfig = {
   apiKey: process.env.NEXT_PUBLIC_FIREBASE_API_KEY,
@@ -11,7 +16,31 @@ const firebaseConfig = {
   appId: process.env.NEXT_PUBLIC_FIREBASE_APP_ID,
 };
 
-const app = getApps().length === 0 ? initializeApp(firebaseConfig) : getApp();
+const useEmulator = process.env.NEXT_PUBLIC_USE_FIREBASE_EMULATOR === "true";
+const isFirstInit = getApps().length === 0;
+const app = isFirstInit ? initializeApp(firebaseConfig) : getApp();
+
+// In dev mode against the local Firestore emulator, force long-polling.
+// The default WebChannel streaming transport breaks under WSL2 (and behind
+// some proxies), returning 404 + CORS errors against localhost. Long-polling
+// uses plain HTTP and always works locally. Must be called via
+// initializeFirestore BEFORE any getFirestore call for the same app.
+let firestore: Firestore;
+if (isFirstInit && useEmulator) {
+  firestore = initializeFirestore(app, {
+    experimentalForceLongPolling: true,
+  });
+} else {
+  firestore = getFirestore(app);
+}
 
 export const auth = getAuth(app);
-export const db = getFirestore(app);
+export const db = firestore;
+
+// Route both SDKs to the local emulator when the dev flag is set. The emulator
+// binds to 0.0.0.0 (per firebase.json) so connections via "localhost" succeed
+// regardless of the host platform's loopback resolution.
+if (isFirstInit && useEmulator) {
+  connectAuthEmulator(auth, "http://localhost:9099", { disableWarnings: true });
+  connectFirestoreEmulator(db, "localhost", 8080);
+}
