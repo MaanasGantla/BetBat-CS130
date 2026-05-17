@@ -7,6 +7,9 @@ const nextConfig: NextConfig = {
   // causes signInWithPopup to hang in dev. "same-origin-allow-popups" keeps
   // the security guarantee for unrelated cross-origin contexts while letting
   // the auth popup talk to its opener.
+  experimental: {
+    serverComponentsExternalPackages: ["firebase-admin", "@google-cloud/firestore"],
+  },
   async headers() {
     return [
       {
