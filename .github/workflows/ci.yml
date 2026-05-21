@@ -44,11 +44,12 @@ jobs:
       - name: Build
         run: npm run build
         env:
-          # Build-time only. Real values come from Vercel env vars in deploys.
-          # Empty values are fine here — the build doesn't initialize Firebase at compile time.
-          NEXT_PUBLIC_FIREBASE_API_KEY: ""
-          NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN: ""
-          NEXT_PUBLIC_FIREBASE_PROJECT_ID: ""
-          NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET: ""
-          NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID: ""
-          NEXT_PUBLIC_FIREBASE_APP_ID: ""
+          # Build-time dummy values. Real values come from Vercel env vars at deploy time.
+          # Firebase Auth SDK rejects empty API keys at module load (auth/invalid-api-key),
+          # which crashes Next.js prerender of /_not-found. Non-empty placeholders avoid this.
+          NEXT_PUBLIC_FIREBASE_API_KEY: "ci-placeholder-key"
+          NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN: "ci-placeholder.firebaseapp.com"
+          NEXT_PUBLIC_FIREBASE_PROJECT_ID: "ci-placeholder"
+          NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET: "ci-placeholder.appspot.com"
+          NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID: "0"
+          NEXT_PUBLIC_FIREBASE_APP_ID: "1:0:web:ci"
