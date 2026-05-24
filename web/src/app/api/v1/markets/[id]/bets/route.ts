@@ -1,0 +1,114 @@
+import { NextResponse, type NextRequest } from "next/server";
+import { FieldValue } from "firebase-admin/firestore";
+import { getAdminDb } from "@/lib/firebase-admin";
+import { AuthError, requireAuth } from "@/lib/auth";
+import { validateBetCreate } from "@/lib/bet-validation";
+
+// POST /api/v1/markets/:id/bets — place a bet on an open market.
+// Atomically deducts from user balance, increments the chosen pool, and
+// writes Bet + Transaction docs.
+
+export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  const { id: marketId } = await params;
+
+  let uid: string;
+  try {
+    ({ uid } = await requireAuth(req));
+  } catch (err) {
+    if (err instanceof AuthError) {
+      return NextResponse.json({ error: err.message }, { status: err.status });
+    }
+    return NextResponse.json({ error: "Authentication failed" }, { status: 401 });
+  }
+
+  let body: unknown;
+  try {
+    body = await req.json();
+  } catch {
+    return NextResponse.json({ error: "Body must be valid JSON" }, { status: 400 });
+  }
+
+  const validation = validateBetCreate(body);
+  if (!validation.ok) {
+    return NextResponse.json(
+      { error: "Validation failed", details: validation.errors },
+      { status: 400 },
+    );
+  }
+
+  const { outcome, amount } = validation.value;
+  const db = getAdminDb();
+
+  try {
+    const betId = await db.runTransaction(async (tx) => {
+      const marketRef = db.collection("markets").doc(marketId);
+      const userRef = db.collection("users").doc(uid);
+
+      const [marketSnap, userSnap] = await Promise.all([tx.get(marketRef), tx.get(userRef)]);
+
+      if (!marketSnap.exists) {
+        throw new HttpError(404, "Market not found");
+      }
+      if (!userSnap.exists) {
+        throw new HttpError(404, "User profile not found");
+      }
+
+      const market = marketSnap.data()!;
+      const balance = (userSnap.data()?.balance as number) ?? 0;
+
+      if (market.status !== "OPEN") {
+        throw new HttpError(400, "Market is not open for betting");
+      }
+
+      const deadlineMs = market.deadline.toMillis ? market.deadline.toMillis() : market.deadline.seconds * 1000;
+      if (deadlineMs < Date.now()) {
+        throw new HttpError(400, "Market deadline has passed");
+      }
+
+      if (balance < amount) {
+        throw new HttpError(400, "Insufficient balance");
+      }
+
+      const betRef = db.collection("bets").doc();
+      const txRef = db.collection("transactions").doc();
+
+      tx.update(userRef, { balance: balance - amount });
+      tx.update(marketRef, {
+        [outcome ? "yesPool" : "noPool"]: FieldValue.increment(amount),
+      });
+      tx.set(betRef, {
+        marketId,
+        userId: uid,
+        outcome,
+        amount,
+        placed_at: FieldValue.serverTimestamp(),
+      });
+      tx.set(txRef, {
+        userId: uid,
+        marketId,
+        type: "BET",
+        amount,
+        created_at: FieldValue.serverTimestamp(),
+      });
+
+      return betRef.id;
+    });
+
+    return NextResponse.json({ id: betId }, { status: 201 });
+  } catch (err) {
+    if (err instanceof HttpError) {
+      return NextResponse.json({ error: err.message }, { status: err.status });
+    }
+    console.error("POST /api/v1/markets/:id/bets failed:", err);
+    return NextResponse.json({ error: "Internal server error" }, { status: 500 });
+  }
+}
+
+class HttpError extends Error {
+  constructor(
+    public status: number,
+    message: string,
+  ) {
+    super(message);
+  }
+}
