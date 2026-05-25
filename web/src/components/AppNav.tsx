@@ -1,11 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useParams } from "next/navigation";
 
 function Tab({ href, label }: { href: string; label: string }) {
   const pathname = usePathname();
-  const active = pathname === href;
+  // We consider it active if the pathname starts with href, EXCEPT for /app which is an exact match
+  const active = href === "/app" ? pathname === href : pathname.startsWith(href);
 
   return (
     <Link
@@ -21,10 +22,14 @@ function Tab({ href, label }: { href: string; label: string }) {
 }
 
 export function AppNav() {
+  const params = useParams<{ id?: string }>();
+
   return (
     <nav className="flex flex-wrap gap-2">
       <Tab href="/app" label="Groups" />
-      <Tab href="/app/stats" label="Stats" />
+      {params?.id && (
+        <Tab href={`/app/groups/${params.id}/stats`} label="Stats" />
+      )}
       <Tab href="/app/profile" label="Profile" />
     </nav>
   );
