@@ -138,3 +138,10 @@ export function splitOpeningStake(
   const yesPool = Math.floor(stake / 2);
   return { yesPool, noPool: stake - yesPool };
 }
+
+// Calculates the parimutuel payout for a winning bet.
+// Uses Math.floor to prevent floating point precision from creating fractional coins.
+export function calculatePayout(stake: number, winningPool: number, totalPool: number): number {
+  if (winningPool <= 0) return stake;
+  return Math.floor((stake / winningPool) * totalPool);
+}

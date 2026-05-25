@@ -13,7 +13,7 @@ import {
   onSnapshot,
   Timestamp,
 } from "firebase/firestore";
-import { db } from "@/lib/firebase";
+import { db, auth } from "@/lib/firebase";
 import { useAuth } from "@/lib/AuthContext";
 import type { Group, Market, Vote, Transaction } from "@/lib/types";
 
@@ -188,7 +188,15 @@ function MarketCard({ market, currentUserId, groupMemberCount, onBet }: MarketCa
   async function handleTriggerVote() {
     setTriggering(true);
     try {
-      await fetch(`/api/v1/markets/${market.id}/trigger`, { method: "POST" });
+      const token = await auth.currentUser?.getIdToken();
+      const res = await fetch(`/api/v1/markets/${market.id}/vote/trigger`, {
+        method: "POST",
+        headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+      });
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        alert(`Server Error: ${data.error || res.statusText}`);
+      }
     } catch (e) {
       console.error("Failed to trigger vote:", e);
     } finally {
@@ -201,11 +209,20 @@ function MarketCard({ market, currentUserId, groupMemberCount, onBet }: MarketCa
     setOptimisticVote(outcome); // Instantly update the UI
     setIsEditingVote(false); // Hide the buttons if we were editing
     try {
-      await fetch(`/api/v1/markets/${market.id}/vote`, {
+      const token = await auth.currentUser?.getIdToken();
+      const res = await fetch(`/api/v1/markets/${market.id}/vote`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          ...(token && { Authorization: `Bearer ${token}` }),
+        },
         body: JSON.stringify({ outcome }),
       });
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        alert(`Server Error: ${data.error || res.statusText}`);
+        setOptimisticVote(null); // Revert on failure
+      }
     } catch (e) {
       console.error("Failed to vote:", e);
       setOptimisticVote(null); // Revert on network failure
