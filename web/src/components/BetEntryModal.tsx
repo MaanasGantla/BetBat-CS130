@@ -25,18 +25,27 @@ export interface BetEntryModalProps {
   onClose: () => void;
 }
 
-// Modal UX shell that previews a parimutuel bet. Confirm is intentionally
-// disabled in this revision because the bet-placement endpoint that it
-// will POST to does not yet exist; once that endpoint lands, Confirm
-// becomes active, POSTs the stake, and closes the modal on success.
+// Maps server-side HTTP responses from POST /api/v1/markets/:id/bets to a
+// concise, user-facing error string. The server returns specific status
+// codes that this modal can use to compose targeted messages without
+// leaking server internals.
 //
-// The balance subscription is live regardless: the modal already enforces
-// a client-side "not enough coins" warning and gates the Confirm button
-// when the wager exceeds the balance. This is a UX preflight check only —
-// authoritative enforcement of insufficient balance still happens
-// server-side inside the Firestore transaction that performs the debit.
+// Reference: docs/API.md + web/src/app/api/v1/markets/[id]/bets/route.ts
+function describeBetError(status: number, body: { error?: string }): string {
+  if (status === 401) return "You need to sign in again to place a bet.";
+  if (status === 403) return "You can only bet on markets in groups you've joined.";
+  if (status === 404) return "This market no longer exists. Refresh and try again.";
+  if (status === 409) return "This market is no longer accepting bets.";
+  if (status === 400 && body.error === "Insufficient balance") return "Not enough coins for that wager.";
+  if (status === 400 && body.error) return body.error;
+  if (status === 400) return "Bet rejected. Check the amount and try again.";
+  return "Something went wrong. Try again in a moment.";
+}
+
 export function BetEntryModal({ market, outcome, onClose }: BetEntryModalProps) {
   const [amount, setAmount] = useState("50");
+  const [submitting, setSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
   const { user } = useAuth();
   const balance = useUserBalance(user?.uid);
 
@@ -47,7 +56,36 @@ export function BetEntryModal({ market, outcome, onClose }: BetEntryModalProps) 
   const payoutPreview = validStake ? previewPayout(stakeNum, winPool, totalPool) : 0;
 
   const insufficient = balance !== null && validStake && stakeNum > balance;
-  const confirmDisabled = balance === null || !validStake || insufficient;
+  const confirmDisabled = balance === null || !validStake || insufficient || submitting;
+
+  async function handleConfirm() {
+    if (confirmDisabled || !user) return;
+    setSubmitting(true);
+    setSubmitError(null);
+    try {
+      const token = await user.getIdToken();
+      const res = await fetch(`/api/v1/markets/${market.id}/bets`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ amount: stakeNum, outcome }),
+      });
+      if (res.status === 201) {
+        // Pool totals + balance update via existing onSnapshot subscriptions —
+        // closing the modal lets those animate naturally on the underlying card.
+        onClose();
+        return;
+      }
+      const body = await res.json().catch(() => ({}));
+      setSubmitError(describeBetError(res.status, body));
+    } catch {
+      setSubmitError("Network error. Check your connection and try again.");
+    } finally {
+      setSubmitting(false);
+    }
+  }
 
   return (
     <div
@@ -88,12 +126,22 @@ export function BetEntryModal({ market, outcome, onClose }: BetEntryModalProps) 
           min="1"
           value={amount}
           onChange={(e) => setAmount(e.target.value)}
-          className="w-full rounded-lg border border-zinc-300 px-3 py-2 text-sm outline-none focus:border-zinc-900"
+          disabled={submitting}
+          className="w-full rounded-lg border border-zinc-300 px-3 py-2 text-sm outline-none focus:border-zinc-900 disabled:opacity-50"
         />
 
         {insufficient && (
           <div className="mt-2 rounded-lg border border-red-300 bg-red-50 px-3 py-2 text-xs font-semibold text-red-800">
             Not enough coins. You have {balance!.toLocaleString()} but tried to wager {stakeNum.toLocaleString()}.
+          </div>
+        )}
+
+        {submitError && !insufficient && (
+          <div
+            role="alert"
+            className="mt-2 rounded-lg border border-red-300 bg-red-50 px-3 py-2 text-xs font-semibold text-red-800"
+          >
+            {submitError}
           </div>
         )}
 
@@ -108,16 +156,18 @@ export function BetEntryModal({ market, outcome, onClose }: BetEntryModalProps) 
           <button
             type="button"
             onClick={onClose}
-            className="flex-1 rounded-lg border border-zinc-300 py-2 text-sm font-semibold hover:bg-zinc-50"
+            disabled={submitting}
+            className="flex-1 rounded-lg border border-zinc-300 py-2 text-sm font-semibold hover:bg-zinc-50 disabled:opacity-40"
           >
             Cancel
           </button>
           <button
             type="button"
+            onClick={handleConfirm}
             disabled={confirmDisabled}
             className="flex-1 rounded-lg bg-zinc-900 py-2 text-sm font-extrabold text-white disabled:opacity-40"
           >
-            Confirm
+            {submitting ? "Placing bet…" : "Confirm"}
           </button>
         </div>
       </div>
