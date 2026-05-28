@@ -1,13 +1,11 @@
 import { initializeApp, deleteApp } from "firebase-admin/app";
 import { getAuth } from "firebase-admin/auth";
-import { getFirestore, FieldValue, Timestamp } from "firebase-admin/firestore";
+import { getFirestore, Timestamp } from "firebase-admin/firestore";
 
 const API_URL = "http://localhost:3000/api/v1/markets";
 const PROJECT_ID = "betbat-98ead";
 const FIRESTORE_HOST = "localhost:8080";
 const AUTH_HOST = "localhost:9099";
-const PORT = 3000;
-
 process.env.FIRESTORE_EMULATOR_HOST = FIRESTORE_HOST;
 process.env.FIREBASE_AUTH_EMULATOR_HOST = AUTH_HOST;
 
@@ -99,9 +97,9 @@ async function run() {
   // Verify Baseline Value Conservation Formula
   let userSnap = await db.collection("users").doc(uid).get();
   let marketSnap = await db.collection("markets").doc(marketId).get();
-  let currentBalance = userSnap.data()?.balance ?? 0;
-  let currentYesPool = marketSnap.data()?.yesPool ?? 0;
-  let currentNoPool = marketSnap.data()?.noPool ?? 0;
+  const currentBalance = userSnap.data()?.balance ?? 0;
+  const currentYesPool = marketSnap.data()?.yesPool ?? 0;
+  const currentNoPool = marketSnap.data()?.noPool ?? 0;
   
   const originalSystemTotal = currentBalance + currentYesPool + currentNoPool;
   ok("Initial value conservation formula initialized correctly", originalSystemTotal === startingBalance, `Total system coins: ${originalSystemTotal}`);
@@ -126,7 +124,7 @@ async function run() {
   // Validation Check C: Market status != OPEN
   await db.collection("markets").doc(marketId).update({ status: "CLOSED" });
   const { status: closedStatus } = await callApi(url, { amount: 10, outcome: false }, token);
-  ok("400 returned if market is not status=OPEN", closedStatus === 400, `status=${closedStatus}`);
+  ok("409 returned if market is not status=OPEN", closedStatus === 409, `status=${closedStatus}`);
   
   // Re-open market for subsequent successful testing
   await db.collection("markets").doc(marketId).update({ status: "OPEN" });
@@ -138,7 +136,7 @@ async function run() {
   
   const betBody = { amount: 10, outcome: false };
   const { status: betStatus } = await callApi(url, betBody, token);
-  ok("Bet placed 200", betStatus === 200, `status=${betStatus}`);
+  ok("Bet placed 201", betStatus === 201, `status=${betStatus}`);
 
   // Verify State Decrements / Increments
   userSnap = await db.collection("users").doc(uid).get();
@@ -184,7 +182,7 @@ async function run() {
 
   // Blast the backend concurrently
   const concurrentResults = await Promise.all(parallelRequests);
-  const successfulResolutions = concurrentResults.filter(res => res.status === 200).length;
+  const successfulResolutions = concurrentResults.filter(res => res.status === 201).length;
   console.log(`  -> Parallel pool processing done. Successful executions: ${successfulResolutions}/10`);
 
   // Final System State Extraction
