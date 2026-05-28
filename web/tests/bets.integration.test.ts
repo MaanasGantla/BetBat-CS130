@@ -13,7 +13,7 @@ const app = initializeApp({ projectId: PROJECT_ID });
 const auth = getAuth(app);
 const db = getFirestore(app);
 
-function ok(name, condition, detail = "") {
+function ok(name: string, condition: boolean, detail = "") {
   if (condition) {
     console.log(`  ✓ ${name}`);
   } else {
@@ -21,7 +21,7 @@ function ok(name, condition, detail = "") {
   }
 }
 
-async function mintIdToken(uid) {
+async function mintIdToken(uid: string): Promise<string> {
   const customToken = await auth.createCustomToken(uid);
   const url = `http://${AUTH_HOST}/identitytoolkit.googleapis.com/v1/accounts:signInWithCustomToken?key=fake-api-key`;
   const res = await fetch(url, {
@@ -34,7 +34,11 @@ async function mintIdToken(uid) {
   return json.idToken;
 }
 
-async function callApi(url, body, token) {
+async function callApi(
+  url: string,
+  body: Record<string, unknown>,
+  token: string,
+): Promise<{ status: number; body: Record<string, unknown> }> {
   const res = await fetch(url, {
     method: "POST",
     headers: {
@@ -90,7 +94,7 @@ async function run() {
 
   const { status: createStatus, body: createBody } = await callApi(`${API_URL}/`, marketBody, token);
   ok("Market created 201", createStatus === 201 && !!createBody.id, `status=${createStatus}`);
-  const marketId = createBody.id;
+  const marketId = createBody.id as string;
 
   const url = `${API_URL}/${marketId}/bets`;
 
