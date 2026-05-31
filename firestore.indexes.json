@@ -7,6 +7,14 @@
         { "fieldPath": "groupId", "order": "ASCENDING" },
         { "fieldPath": "created_at", "order": "DESCENDING" }
       ]
+    },
+    {
+      "collectionGroup": "markets",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "status", "order": "ASCENDING" },
+        { "fieldPath": "votingStartedAt", "order": "ASCENDING" }
+      ]
     }
   ],
   "fieldOverrides": []
