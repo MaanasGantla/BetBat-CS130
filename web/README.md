@@ -97,12 +97,29 @@ differently from prod (see WSL2 note below).
 | `npm test` | Run all Vitest unit tests once. |
 | `npm run test:watch` | Vitest in watch mode. |
 | `npm run test:ui` | Vitest's web UI. |
+| `npm run test:rules` | Firestore security-rules unit tests (requires emulator on `localhost:8080`). |
 
 
 ## Testing
 
 **Unit tests** live next to the code they cover (e.g. `src/lib/market-validation.test.ts`)
 and run under Vitest with `jsdom`. `npm test` runs all of them.
+
+**Firestore rules tests** live at `tests/firestore-rules/rules.test.ts` and
+load `firestore.rules` from the repo root, exercising every collection
+against authenticated / unauthenticated / member / non-member contexts.
+They need the Firestore emulator running:
+
+```bash
+# Terminal 1
+firebase emulators:start --only firestore
+
+# Terminal 2
+npm run test:rules
+```
+
+They use a separate `vitest.rules.config.ts` so they're kept out of the
+default `npm test` loop.
 
 **Integration test** for the market creation API lives at
 `tests/markets.integration.test.mjs`. It is intentionally a plain Node
