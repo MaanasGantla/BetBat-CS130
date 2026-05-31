@@ -10,7 +10,10 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
-    "test:ui": "vitest --ui"
+    "test:ui": "vitest --ui",
+    "deploy:rules": "cd .. && firebase deploy --only firestore:rules",
+    "deploy:indexes": "cd .. && firebase deploy --only firestore:indexes",
+    "deploy:firebase": "cd .. && firebase deploy --only firestore:rules,firestore:indexes"
   },
   "dependencies": {
     "firebase": "^12.12.1",

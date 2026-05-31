@@ -15,8 +15,8 @@ import {
 } from "firebase/firestore";
 import { db } from "@/lib/firebase";
 import { useAuth } from "@/lib/AuthContext";
-import { payoutPreview } from "@/lib/bet-validation";
 import type { Group, Market } from "@/lib/types";
+import { BetEntryModal } from "@/components/BetEntryModal";
 
 type MarketWithId = Market & { id: string };
 
@@ -25,7 +25,8 @@ function oddsLabel(pool: number, total: number): string {
   return Math.round((pool / total) * 100) + "%";
 }
 
-// live countdown — re-renders every second
+// Live countdown to a Firestore Timestamp. Re-renders every second.
+// Returns the human label and a flag indicating whether the deadline has passed.
 function useCountdown(deadline: Timestamp): { label: string; past: boolean } {
   const [now, setNow] = useState(() => Date.now());
 
@@ -48,100 +49,6 @@ function useCountdown(deadline: Timestamp): { label: string; past: boolean } {
   if (hours > 0) return { label: `${hours}h ${minutes}m`, past: false };
   if (minutes > 0) return { label: `${minutes}m ${seconds}s`, past: false };
   return { label: `${seconds}s`, past: false };
-}
-
-interface BetModalProps {
-  market: MarketWithId;
-  outcome: boolean;
-  userBalance: number;
-  onClose: () => void;
-  onConfirm: (marketId: string, outcome: boolean, amount: number) => Promise<string | null>;
-}
-
-function BetEntryModal({ market, outcome, userBalance, onClose, onConfirm }: BetModalProps) {
-  const [amount, setAmount] = useState("50");
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  const stakeNum = Number.parseInt(amount, 10);
-  const validStake = Number.isFinite(stakeNum) && stakeNum > 0;
-  const winPool = outcome ? market.yesPool : market.noPool;
-  const totalPool = market.yesPool + market.noPool;
-  const preview = validStake ? payoutPreview(stakeNum, winPool, totalPool) : 0;
-
-  async function handleConfirm() {
-    if (!validStake) return;
-    setLoading(true);
-    setError(null);
-    const err = await onConfirm(market.id, outcome, stakeNum);
-    if (err) {
-      setError(err);
-      setLoading(false);
-    } else {
-      onClose();
-    }
-  }
-
-  return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
-    >
-      <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl">
-        <div className="mb-1 text-xs font-semibold uppercase tracking-wide text-zinc-400">
-          Place a bet on
-        </div>
-        <h2 className="text-lg font-extrabold">{market.question}</h2>
-        <div className="mt-2 inline-block rounded-md bg-zinc-100 px-2 py-1 text-xs font-bold">
-          You picked: {outcome ? "YES" : "NO"}
-        </div>
-        <div className="mt-1 text-xs text-zinc-500">Your balance: {userBalance} coins</div>
-
-        <label className="mt-5 mb-1 block text-xs font-semibold uppercase tracking-wide text-zinc-400">
-          Coins to wager
-        </label>
-        <input
-          type="number"
-          min="1"
-          value={amount}
-          onChange={(e) => setAmount(e.target.value)}
-          className="w-full rounded-lg border border-zinc-300 px-3 py-2 text-sm outline-none focus:border-zinc-900"
-        />
-
-        <div className="mt-3 rounded-lg bg-zinc-50 p-3 text-sm">
-          <div className="flex justify-between text-zinc-500">
-            <span>Estimated payout if you win</span>
-            <span className="font-bold text-zinc-900">{preview} coins</span>
-          </div>
-        </div>
-
-        {error && (
-          <div className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-xs font-semibold text-red-700">
-            {error}
-          </div>
-        )}
-
-        <div className="mt-5 flex gap-2">
-          <button
-            onClick={onClose}
-            disabled={loading}
-            className="flex-1 rounded-lg border border-zinc-300 py-2 text-sm font-semibold hover:bg-zinc-50 disabled:opacity-40"
-          >
-            Cancel
-          </button>
-          <button
-            onClick={handleConfirm}
-            disabled={!validStake || loading}
-            className="flex-1 rounded-lg bg-zinc-900 py-2 text-sm font-extrabold text-white disabled:opacity-40"
-          >
-            {loading ? "Placing…" : "Confirm"}
-          </button>
-        </div>
-      </div>
-    </div>
-  );
 }
 
 interface MarketCardProps {
@@ -234,14 +141,13 @@ export default function GroupFeedPage() {
   const [group, setGroup] = useState<(Group & { id: string }) | null>(null);
   const [markets, setMarkets] = useState<MarketWithId[]>([]);
   const [marketsLoading, setMarketsLoading] = useState(true);
-  const [userBalance, setUserBalance] = useState(0);
   const [showInvite, setShowInvite] = useState(false);
   const [copied, setCopied] = useState(false);
   const [betModal, setBetModal] = useState<{ market: MarketWithId; outcome: boolean } | null>(
     null,
   );
 
-  // load group metadata once
+  // Load group metadata once.
   useEffect(() => {
     let cancelled = false;
     getDoc(doc(db, "groups", id)).then((snap) => {
@@ -255,7 +161,8 @@ export default function GroupFeedPage() {
     };
   }, [id]);
 
-  // live subscription to this group's markets, newest first
+  // Live subscription to this group's markets, newest first.
+  // Per design doc §3 / #11 AC: "appears in the group feed for all members within 2 seconds".
   useEffect(() => {
     const q = query(
       collection(db, "markets"),
@@ -270,18 +177,6 @@ export default function GroupFeedPage() {
     return unsub;
   }, [id]);
 
-  // live user balance subscription
-  useEffect(() => {
-    if (!user?.uid) return;
-    const userRef = doc(db, "users", user.uid);
-    const unsub = onSnapshot(userRef, (snap) => {
-      if (snap.exists()) {
-        setUserBalance((snap.data()?.balance as number) ?? 0);
-      }
-    });
-    return unsub;
-  }, [user?.uid]);
-
   const inviteLink = group ? `${window.location.origin}/join/${group.inviteCode}` : null;
 
   async function handleCopy() {
@@ -289,29 +184,6 @@ export default function GroupFeedPage() {
     await navigator.clipboard.writeText(inviteLink);
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
-  }
-
-  async function handleConfirmBet(
-    marketId: string,
-    outcome: boolean,
-    amount: number,
-  ): Promise<string | null> {
-    if (!user) return "Not signed in";
-
-    const token = await user.getIdToken();
-    const res = await fetch(`/api/v1/markets/${marketId}/bets`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${token}`,
-      },
-      body: JSON.stringify({ outcome, amount }),
-    });
-
-    if (res.ok) return null;
-
-    const data = await res.json().catch(() => ({}));
-    return (data as { error?: string }).error ?? "Something went wrong";
   }
 
   return (
@@ -367,9 +239,7 @@ export default function GroupFeedPage() {
         <BetEntryModal
           market={betModal.market}
           outcome={betModal.outcome}
-          userBalance={userBalance}
           onClose={() => setBetModal(null)}
-          onConfirm={handleConfirmBet}
         />
       )}
 
