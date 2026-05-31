@@ -14,9 +14,8 @@ import {
   Timestamp,
 } from "firebase/firestore";
 import { db, auth } from "@/lib/firebase";
-import { useAuth } from "@/lib/AuthContext";
-import type { Group, Market, Vote, Transaction } from "@/lib/types";
 import { BetEntryModal } from "@/components/BetEntryModal";
+import type { Group, Market, Vote, Transaction } from "@/lib/types";
 
 type MarketWithId = Market & { id: string };
 
