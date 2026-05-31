@@ -15,6 +15,7 @@ import {
 } from "firebase/firestore";
 import { db } from "@/lib/firebase";
 import { useAuth } from "@/lib/AuthContext";
+import { BetEntryModal } from "@/components/BetEntryModal";
 import type { Group, Market, Vote, Transaction } from "@/lib/types";
 
 type MarketWithId = Market & { id: string };
@@ -48,80 +49,6 @@ function useCountdown(deadline: Timestamp): { label: string; past: boolean } {
   if (hours > 0) return { label: `${hours}h ${minutes}m`, past: false };
   if (minutes > 0) return { label: `${minutes}m ${seconds}s`, past: false };
   return { label: `${seconds}s`, past: false };
-}
-
-interface BetModalProps {
-  market: MarketWithId;
-  outcome: boolean;
-  onClose: () => void;
-}
-
-function BetEntryModal({ market, outcome, onClose }: BetModalProps) {
-  // UI shell. Submission to the bet-placement endpoint is wired separately.
-  const [amount, setAmount] = useState("50");
-
-  const stakeNum = Number.parseInt(amount, 10);
-  const validStake = Number.isFinite(stakeNum) && stakeNum > 0;
-  const winPool = outcome ? market.yesPool : market.noPool;
-  const totalPool = market.yesPool + market.noPool;
-
-  // Parimutuel payout preview = (stake / (winPool + stake)) * (totalPool + stake).
-  // This formula is from the design doc and #11 AC.
-  const payoutPreview = validStake
-    ? Math.round((stakeNum / (winPool + stakeNum)) * (totalPool + stakeNum))
-    : 0;
-
-  return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
-    >
-      <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl">
-        <div className="mb-1 text-xs font-semibold uppercase tracking-wide text-zinc-400">
-          Place a bet on
-        </div>
-        <h2 className="text-lg font-extrabold">{market.question}</h2>
-        <div className="mt-2 inline-block rounded-md bg-zinc-100 px-2 py-1 text-xs font-bold">
-          You picked: {outcome ? "YES" : "NO"}
-        </div>
-
-        <label className="mt-5 mb-1 block text-xs font-semibold uppercase tracking-wide text-zinc-400">
-          Coins to wager
-        </label>
-        <input
-          type="number"
-          min="1"
-          value={amount}
-          onChange={(e) => setAmount(e.target.value)}
-          className="w-full rounded-lg border border-zinc-300 px-3 py-2 text-sm outline-none focus:border-zinc-900"
-        />
-
-        <div className="mt-3 rounded-lg bg-zinc-50 p-3 text-sm">
-          <div className="flex justify-between text-zinc-500">
-            <span>Estimated payout if you win</span>
-            <span className="font-bold text-zinc-900">{payoutPreview} coins</span>
-          </div>
-        </div>
-
-        <div className="mt-5 flex gap-2">
-          <button
-            onClick={onClose}
-            className="flex-1 rounded-lg border border-zinc-300 py-2 text-sm font-semibold hover:bg-zinc-50"
-          >
-            Cancel
-          </button>
-          <button
-            disabled
-            className="flex-1 rounded-lg bg-zinc-900 py-2 text-sm font-extrabold text-white opacity-40"
-          >
-            Confirm
-          </button>
-        </div>
-      </div>
-    </div>
-  );
 }
 
 interface MarketCardProps {
