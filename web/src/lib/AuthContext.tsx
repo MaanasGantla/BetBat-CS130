@@ -30,6 +30,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         const userRef = doc(db, "users", firebaseUser.uid);
         const snap = await getDoc(userRef);
         if (!snap.exists()) {
+          // balance: 1000 is also required by the users/{uid} create rule.
           await setDoc(userRef, {
             username: firebaseUser.displayName ?? "Anonymous",
             avatarUrl: firebaseUser.photoURL ?? "",
