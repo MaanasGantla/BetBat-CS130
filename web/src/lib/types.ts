@@ -51,6 +51,12 @@ export interface Market {
   yesPool: number;
   noPool: number;
   created_at: Timestamp;
+  // set when transitioning to VOTING
+  votingStartedAt?: Timestamp;
+  voteYesCount?: number;
+  voteNoCount?: number;
+  // set when RESOLVED
+  resolvedOutcome?: boolean;
 }
 
 // bets/{betId}
