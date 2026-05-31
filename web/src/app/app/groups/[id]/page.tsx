@@ -14,6 +14,7 @@ import {
   Timestamp,
 } from "firebase/firestore";
 import { db, auth } from "@/lib/firebase";
+import { useAuth } from "@/lib/AuthContext";
 import { BetEntryModal } from "@/components/BetEntryModal";
 import type { Group, Market, Vote, Transaction } from "@/lib/types";
 
