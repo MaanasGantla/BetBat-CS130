@@ -11,6 +11,8 @@ type StructuredBet = {
   loseCondition: string;
 };
 
+type AiStructureError = "unavailable" | "limit" | null;
+
 // Default deadline = 7 days from now, formatted for <input type="datetime-local">.
 function defaultDeadlineLocal(): string {
   const d = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
@@ -38,19 +40,65 @@ export default function NewBetPage() {
   const [publishing, setPublishing] = useState(false);
   const [publishError, setPublishError] = useState<string | null>(null);
 
-  function handleContinue() {
-    if (!description.trim()) return;
+  const [aiError, setAiError] = useState<AiStructureError>(null);
+
+  async function handleContinue() {
+    if (!description.trim() || !user) return;
     setStep("loading");
-    // todo: replace with real /api/v1/bets/structure call (Issue #17).
-    setTimeout(() => {
-      setBet({
-        title: description,
-        winCondition: "The stated outcome occurs",
-        loseCondition: "The stated outcome does not occur",
+    setAiError(null);
+
+    try {
+      const token = await user.getIdToken();
+      const res = await fetch("/api/v1/bets/structure", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ description }),
       });
+
+      if (res.status === 429) {
+        setAiError("limit");
+        // still let them fill in manually
+        setBet({ title: description, winCondition: "", loseCondition: "" });
+        setDeadlineLocal(defaultDeadlineLocal());
+        setStep("preview");
+        return;
+      }
+
+      if (!res.ok) {
+        // 503 or other error — fall through to manual entry
+        setAiError("unavailable");
+        setBet({ title: description, winCondition: "", loseCondition: "" });
+        setDeadlineLocal(defaultDeadlineLocal());
+        setStep("preview");
+        return;
+      }
+
+      const data = (await res.json()) as {
+        question: string;
+        winCondition: string;
+        loseCondition: string;
+        deadline: string;
+      };
+      setBet({
+        title: data.question,
+        winCondition: data.winCondition,
+        loseCondition: data.loseCondition,
+      });
+      const d = new Date(data.deadline + "T23:59");
+      const pad = (n: number) => n.toString().padStart(2, "0");
+      setDeadlineLocal(
+        `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`,
+      );
+      setStep("preview");
+    } catch {
+      setAiError("unavailable");
+      setBet({ title: description, winCondition: "", loseCondition: "" });
       setDeadlineLocal(defaultDeadlineLocal());
       setStep("preview");
-    }, 1500);
+    }
   }
 
   async function handlePublish() {
@@ -150,6 +198,16 @@ export default function NewBetPage() {
 
       {step === "preview" && (
         <div className="flex flex-col gap-4">
+        {aiError === "limit" && (
+            <div className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-800">
+              Daily AI limit reached — fill in the fields manually.
+            </div>
+          )}
+          {aiError === "unavailable" && (
+            <div className="rounded-lg border border-zinc-300 bg-zinc-50 px-3 py-2 text-sm text-zinc-600">
+              AI unavailable — fill in manually.
+            </div>
+          )}
           <div className="rounded-xl border border-zinc-200 bg-white p-6">
             <div className="mb-4 text-sm font-semibold text-zinc-500">
               Review &amp; edit before publishing
