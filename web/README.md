@@ -149,14 +149,20 @@ src/
   Environment variables are configured in the Vercel project settings, not
   in the repo. The `NEXT_PUBLIC_*` vars and `FIREBASE_SERVICE_ACCOUNT_JSON_B64`
   must be set for Production *and* Preview.
-- **Firestore rules and indexes** are *not* deployed automatically. After
-  changing `firestore.rules` or `firestore.indexes.json` (in the repo root),
-  someone with Firebase access must run:
+- **Firestore rules and indexes** are *not* deployed automatically by CI or
+  Vercel. After changing `firestore.rules` or `firestore.indexes.json` (in
+  the repo root), someone with Firebase access must push them. From `web/`:
   ```bash
-  firebase deploy --only firestore:rules,firestore:indexes
+  npm run deploy:rules      # rules only
+  npm run deploy:indexes    # indexes only
+  npm run deploy:firebase   # both
   ```
-  from the repo root. This is a known gap; a `deploy:rules` npm script is
-  on the docs backlog.
+  These wrap `firebase deploy --only ...` and target whichever project is
+  selected in `.firebaserc` (currently `betbat-98ead`). Requires
+  `firebase-tools` installed globally (`npm install -g firebase-tools`).
+  **These commands deploy to the live Firebase project** — there is no
+  staging Firestore project, so a misconfigured rules push affects
+  production immediately. Review `firestore.rules` carefully before running.
 
 
 ## Troubleshooting
