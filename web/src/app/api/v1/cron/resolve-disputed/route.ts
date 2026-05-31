@@ -1,69 +1,83 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { FieldValue, Timestamp } from "firebase-admin/firestore";
+import { Timestamp, FieldValue } from "firebase-admin/firestore";
 import { getAdminDb } from "@/lib/firebase-admin";
-
-// GET /api/v1/cron/resolve-disputed — called hourly by Vercel Cron.
-// Finds markets stuck in VOTING for >48h and marks them DISPUTED, refunding bettors.
-// Auth: Bearer ${CRON_SECRET}
+import type { Market, Bet } from "@/lib/types";
 
 export async function GET(req: NextRequest) {
+  // Simple check to prevent public abuse if deployed.
+  // In dev/emulator, CRON_SECRET is not set, so it's allowed.
   const authHeader = req.headers.get("authorization");
-  const secret = process.env.CRON_SECRET;
-  if (!secret || authHeader !== `Bearer ${secret}`) {
+  if (
+    process.env.CRON_SECRET &&
+    authHeader !== `Bearer ${process.env.CRON_SECRET}`
+  ) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
   const db = getAdminDb();
-  const cutoff = Timestamp.fromDate(new Date(Date.now() - 48 * 60 * 60 * 1000));
+  const FORTY_EIGHT_HOURS_MS = 48 * 60 * 60 * 1000;
+  const cutoff = Timestamp.fromMillis(Date.now() - FORTY_EIGHT_HOURS_MS);
 
-  const stuckSnap = await db
-    .collection("markets")
-    .where("status", "==", "VOTING")
-    .where("votingStartedAt", "<=", cutoff)
-    .get();
+  try {
+    const expiredSnapshot = await db
+      .collection("markets")
+      .where("status", "==", "VOTING")
+      .where("votingStartedAt", "<=", cutoff)
+      .get();
 
-  let resolved = 0;
+    let processedCount = 0;
 
-  for (const marketDoc of stuckSnap.docs) {
-    const marketId = marketDoc.id;
-    const market = marketDoc.data();
+    for (const doc of expiredSnapshot.docs) {
+      const marketId = doc.id;
 
-    const betsSnap = await db.collection("bets").where("marketId", "==", marketId).get();
+      try {
+        await db.runTransaction(async (tx) => {
+          const marketRef = db.collection("markets").doc(marketId);
+          const marketSnap = await tx.get(marketRef);
+          
+          if (!marketSnap.exists) return;
+          const market = marketSnap.data() as Market;
 
-    await db.runTransaction(async (tx) => {
-      const marketRef = db.collection("markets").doc(marketId);
-      const snap = await tx.get(marketRef);
+          // Double check inside transaction to prevent race conditions
+          // with a vote that resolves it precisely as the cron runs.
+          if (market.status !== "VOTING") return;
 
-      // skip if another process already handled it
-      if (!snap.exists || snap.data()!.status !== "VOTING") return;
+          const betsSnap = await tx.get(
+            db.collection("bets").where("marketId", "==", marketId)
+          );
+          const bets = betsSnap.docs.map((d) => d.data() as Bet);
 
-      const groupRef = db.collection("groups").doc(market.groupId as string);
+          for (const bet of bets) {
+            const userRef = db.collection("users").doc(bet.userId);
+            tx.update(userRef, { balance: FieldValue.increment(bet.amount) });
 
-      for (const betDoc of betsSnap.docs) {
-        const bet = betDoc.data() as { userId: string; amount: number };
-        const userRef = db.collection("users").doc(bet.userId);
-        const userSnap = await tx.get(userRef);
-        if (!userSnap.exists) continue;
+            const txRef = db.collection("transactions").doc();
+            tx.set(txRef, {
+              userId: bet.userId,
+              marketId,
+              type: "REFUND",
+              amount: bet.amount,
+              created_at: FieldValue.serverTimestamp(),
+            });
+          }
 
-        const currentBalance = (userSnap.data()?.balance as number) ?? 0;
-        tx.update(userRef, { balance: currentBalance + bet.amount });
-
-        const txRef = db.collection("transactions").doc();
-        tx.set(txRef, {
-          userId: bet.userId,
-          marketId,
-          type: "REFUND",
-          amount: bet.amount,
-          created_at: FieldValue.serverTimestamp(),
+          tx.update(marketRef, { status: "DISPUTED" });
         });
+        processedCount++;
+      } catch (err) {
+        console.error(`Failed to dispute and refund market ${marketId}:`, err);
       }
+    }
 
-      tx.update(marketRef, { status: "DISPUTED" });
-      tx.update(groupRef, { openMarketCount: FieldValue.increment(-1) });
+    return NextResponse.json({
+      success: true,
+      processedCount,
     });
-
-    resolved++;
+  } catch (err) {
+    console.error("GET /api/v1/cron/resolve-disputed failed:", err);
+    return NextResponse.json(
+      { error: "Internal server error" },
+      { status: 500 }
+    );
   }
-
-  return NextResponse.json({ resolved });
 }

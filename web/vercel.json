@@ -1,3 +1,8 @@
 {
-  "crons": [{ "path": "/api/v1/cron/resolve-disputed", "schedule": "0 * * * *" }]
+  "crons": [
+    {
+      "path": "/api/v1/cron/resolve-disputed",
+      "schedule": "0 * * * *"
+    }
+  ]
 }

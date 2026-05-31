@@ -2,21 +2,13 @@ import { NextResponse, type NextRequest } from "next/server";
 import { FieldValue } from "firebase-admin/firestore";
 import { getAdminDb } from "@/lib/firebase-admin";
 import { AuthError, requireAuth } from "@/lib/auth";
-import { supermajorityReached, calculatePayout } from "@/lib/resolution";
+import type { Market, Group, Bet } from "@/lib/types";
+import { calculatePayout } from "@/lib/market-validation";
 
-// POST /api/v1/markets/:id/vote — cast a YES/NO vote on a VOTING market.
-// Uses vote doc ID {marketId}_{uid} for idempotent duplicate detection.
-// After the vote is recorded, checks for supermajority and resolves if reached.
-
-type VoteTxResult = {
-  groupId: string;
-  voteYesCount: number;
-  voteNoCount: number;
-};
-
-export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  const { id: marketId } = await params;
-
+export async function POST(
+  req: NextRequest,
+  { params }: { params: Promise<{ id: string }> }
+) {
   let uid: string;
   try {
     ({ uid } = await requireAuth(req));
@@ -27,162 +19,145 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     return NextResponse.json({ error: "Authentication failed" }, { status: 401 });
   }
 
-  let body: unknown;
+  let body: { outcome: boolean };
   try {
     body = await req.json();
+    if (typeof body.outcome !== "boolean") {
+      throw new Error();
+    }
   } catch {
-    return NextResponse.json({ error: "Body must be valid JSON" }, { status: 400 });
+    return NextResponse.json({ error: "Invalid body, expected { outcome: boolean }" }, { status: 400 });
   }
 
-  if (
-    typeof body !== "object" ||
-    body === null ||
-    typeof (body as Record<string, unknown>).outcome !== "boolean"
-  ) {
-    return NextResponse.json(
-      { error: "outcome is required and must be a boolean" },
-      { status: 400 },
-    );
-  }
-
-  const outcome = (body as { outcome: boolean }).outcome;
+  const marketId = (await params).id;
   const db = getAdminDb();
 
   try {
-    const voteDocId = `${marketId}_${uid}`;
-
-    const txResult = await db.runTransaction(async (tx): Promise<VoteTxResult> => {
+    await db.runTransaction(async (tx) => {
       const marketRef = db.collection("markets").doc(marketId);
-      const voteRef = db.collection("votes").doc(voteDocId);
+      const groupRef = db.collection("groups"); // Will attach id below
+      const memberRef = db.collection("groups"); // Will attach id/members/uid below
+      const voteRef = db.collection("votes").doc(`${marketId}_${uid}`);
 
-      const [marketSnap, voteSnap] = await Promise.all([tx.get(marketRef), tx.get(voteRef)]);
+      const [marketSnap, voteSnap] = await Promise.all([
+        tx.get(marketRef),
+        tx.get(voteRef),
+      ]);
 
-      if (!marketSnap.exists) {
-        throw new HttpError(404, "Market not found");
-      }
-
-      const market = marketSnap.data()!;
+      if (!marketSnap.exists) throw new HttpError(404, "Market not found");
+      const market = marketSnap.data() as Market;
 
       if (market.status !== "VOTING") {
-        throw new HttpError(400, "Market is not in voting phase");
+        throw new HttpError(400, "Market is not in VOTING state");
       }
-
-      const memberRef = db
-        .collection("groups")
-        .doc(market.groupId as string)
-        .collection("members")
-        .doc(uid);
-      const memberSnap = await tx.get(memberRef);
-      if (!memberSnap.exists) {
-        throw new HttpError(403, "User is not a member of this group");
-      }
-
       if (voteSnap.exists) {
-        throw new HttpError(400, "Already voted on this market");
+        throw new HttpError(409, "User has already voted on this market");
+      }
+
+      const specificGroupRef = groupRef.doc(market.groupId);
+      const specificMemberRef = specificGroupRef.collection("members").doc(uid);
+
+      const [groupSnap, memberSnap] = await Promise.all([
+        tx.get(specificGroupRef),
+        tx.get(specificMemberRef),
+      ]);
+
+      if (!groupSnap.exists) throw new HttpError(404, "Group not found");
+      if (!memberSnap.exists) throw new HttpError(403, "User is not a member of this group");
+
+      const group = groupSnap.data() as Group;
+
+      const newYesCount = (market.voteYesCount || 0) + (body.outcome ? 1 : 0);
+      const newNoCount = (market.voteNoCount || 0) + (!body.outcome ? 1 : 0);
+
+      const threshold = Math.ceil((group.memberCount || 1) * (2 / 3));
+      let resolvedOutcome: boolean | null = null;
+
+      if (newYesCount >= threshold) resolvedOutcome = true;
+      else if (newNoCount >= threshold) resolvedOutcome = false;
+
+      let bets: Bet[] = [];
+      if (resolvedOutcome !== null) {
+        const betsSnap = await tx.get(db.collection("bets").where("marketId", "==", marketId));
+        bets = betsSnap.docs.map(d => d.data() as Bet);
       }
 
       tx.set(voteRef, {
         marketId,
         userId: uid,
-        outcome,
+        outcome: body.outcome,
         created_at: FieldValue.serverTimestamp(),
       });
 
-      tx.update(marketRef, {
-        [outcome ? "voteYesCount" : "voteNoCount"]: FieldValue.increment(1),
-      });
+      if (resolvedOutcome !== null) {
+        // RESOLUTION LOGIC
 
-      const newYes = ((market.voteYesCount as number) ?? 0) + (outcome ? 1 : 0);
-      const newNo = ((market.voteNoCount as number) ?? 0) + (outcome ? 0 : 1);
+        const totalPool = market.yesPool + market.noPool;
+        const winningPool = resolvedOutcome ? market.yesPool : market.noPool;
 
-      return {
-        groupId: market.groupId as string,
-        voteYesCount: newYes,
-        voteNoCount: newNo,
-      };
+        if (winningPool === 0) {
+          // Edge Case: Supermajority reached but nobody bet on the winning side. Refund everyone.
+          for (const bet of bets) {
+            const userRef = db.collection("users").doc(bet.userId);
+            tx.update(userRef, { balance: FieldValue.increment(bet.amount) });
+            const txRef = db.collection("transactions").doc();
+            tx.set(txRef, {
+              userId: bet.userId,
+              marketId,
+              type: "REFUND",
+              amount: bet.amount,
+              created_at: FieldValue.serverTimestamp(),
+            });
+          }
+          tx.update(marketRef, {
+            status: "DISPUTED",
+            voteYesCount: newYesCount,
+            voteNoCount: newNoCount,
+          });
+        } else {
+          // Normal Parimutuel Payout
+          for (const bet of bets) {
+            if (bet.outcome === resolvedOutcome) {
+              const winnings = calculatePayout(bet.amount, winningPool, totalPool);
+              const userRef = db.collection("users").doc(bet.userId);
+              tx.update(userRef, { balance: FieldValue.increment(winnings) });
+              const txRef = db.collection("transactions").doc();
+              tx.set(txRef, {
+                userId: bet.userId,
+                marketId,
+                type: "PAYOUT",
+                amount: winnings,
+                created_at: FieldValue.serverTimestamp(),
+              });
+            }
+          }
+          tx.update(marketRef, {
+            status: "RESOLVED",
+            resolvedOutcome,
+            voteYesCount: newYesCount,
+            voteNoCount: newNoCount,
+          });
+        }
+      } else {
+        tx.update(marketRef, {
+          voteYesCount: newYesCount,
+          voteNoCount: newNoCount,
+        });
+      }
     });
 
-    const groupSnap = await db.collection("groups").doc(txResult.groupId).get();
-    const memberCount = (groupSnap.data()?.memberCount as number) ?? 0;
-
-    const yesVotes = txResult.voteYesCount;
-    const noVotes = txResult.voteNoCount;
-    const winningOutcome = yesVotes >= noVotes;
-    const winningVotes = winningOutcome ? yesVotes : noVotes;
-
-    if (supermajorityReached(winningVotes, memberCount)) {
-      await checkAndResolve(marketId, txResult.groupId, winningOutcome);
-    }
-
-    return NextResponse.json({ ok: true }, { status: 200 });
+    return NextResponse.json({ success: true });
   } catch (err) {
     if (err instanceof HttpError) {
       return NextResponse.json({ error: err.message }, { status: err.status });
     }
-    console.error("POST /api/v1/markets/:id/vote failed:", err);
+    console.error("POST /api/v1/markets/[id]/vote failed:", err);
     return NextResponse.json({ error: "Internal server error" }, { status: 500 });
   }
 }
 
-async function checkAndResolve(marketId: string, groupId: string, winningOutcome: boolean) {
-  const db = getAdminDb();
-
-  const betsSnap = await db.collection("bets").where("marketId", "==", marketId).get();
-  const bets = betsSnap.docs.map((d) => ({ id: d.id, ...d.data() })) as Array<{
-    id: string;
-    userId: string;
-    outcome: boolean;
-    amount: number;
-  }>;
-
-  const winningBets = bets.filter((b) => b.outcome === winningOutcome);
-  const winningPool = winningBets.reduce((s, b) => s + b.amount, 0);
-  const totalPool = bets.reduce((s, b) => s + b.amount, 0);
-
-  await db.runTransaction(async (tx) => {
-    const marketRef = db.collection("markets").doc(marketId);
-    const marketSnap = await tx.get(marketRef);
-
-    // abort if another concurrent vote already resolved this
-    if (!marketSnap.exists || marketSnap.data()!.status !== "VOTING") return;
-
-    const groupRef = db.collection("groups").doc(groupId);
-
-    for (const bet of winningBets) {
-      const payout = calculatePayout(bet.amount, winningPool, totalPool);
-      if (payout <= 0) continue;
-
-      const userRef = db.collection("users").doc(bet.userId);
-      const userSnap = await tx.get(userRef);
-      if (!userSnap.exists) continue;
-
-      const currentBalance = (userSnap.data()?.balance as number) ?? 0;
-      tx.update(userRef, { balance: currentBalance + payout });
-
-      const txRef = db.collection("transactions").doc();
-      tx.set(txRef, {
-        userId: bet.userId,
-        marketId,
-        type: "PAYOUT",
-        amount: payout,
-        created_at: FieldValue.serverTimestamp(),
-      });
-    }
-
-    tx.update(marketRef, {
-      status: "RESOLVED",
-      resolvedOutcome: winningOutcome,
-    });
-
-    tx.update(groupRef, { openMarketCount: FieldValue.increment(-1) });
-  });
-}
-
 class HttpError extends Error {
-  constructor(
-    public status: number,
-    message: string,
-  ) {
+  constructor(public status: number, message: string) {
     super(message);
   }
 }

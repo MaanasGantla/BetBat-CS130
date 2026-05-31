@@ -72,7 +72,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       const betRef = db.collection("bets").doc();
       const txRef = db.collection("transactions").doc();
 
-      tx.update(userRef, { balance: balance - amount });
+      tx.update(userRef, { balance: FieldValue.increment(-amount) });
       tx.update(marketRef, {
         [outcome ? "yesPool" : "noPool"]: FieldValue.increment(amount),
       });
