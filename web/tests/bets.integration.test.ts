@@ -218,6 +218,6 @@ async function run() {
 }
 
 run().catch(err => {
-  console.error("Test runner crashed unexpected error:", err);
+  console.error("Test runner crashed with unexpected error:", err);
   process.exit(1);
 });

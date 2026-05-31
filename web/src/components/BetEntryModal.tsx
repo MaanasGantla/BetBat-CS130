@@ -132,7 +132,7 @@ export function BetEntryModal({ market, outcome, onClose }: BetEntryModalProps) 
 
         {insufficient && (
           <div className="mt-2 rounded-lg border border-red-300 bg-red-50 px-3 py-2 text-xs font-semibold text-red-800">
-            Not enough coins. You have {balance!.toLocaleString()} but tried to wager {stakeNum.toLocaleString()}.
+            Not enough coins. You have {(balance ?? 0).toLocaleString()} but are trying to wager {stakeNum.toLocaleString()}.
           </div>
         )}
 
