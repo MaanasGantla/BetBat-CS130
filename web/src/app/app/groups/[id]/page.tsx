@@ -15,8 +15,8 @@ import {
 } from "firebase/firestore";
 import { db } from "@/lib/firebase";
 import { useAuth } from "@/lib/AuthContext";
-import type { Group, Market } from "@/lib/types";
 import { BetEntryModal } from "@/components/BetEntryModal";
+import type { Group, Market, Vote, Transaction } from "@/lib/types";
 
 type MarketWithId = Market & { id: string };
 
@@ -54,16 +54,106 @@ function useCountdown(deadline: Timestamp): { label: string; past: boolean } {
 interface MarketCardProps {
   market: MarketWithId;
   currentUserId: string | undefined;
+  groupMemberCount: number;
   onBet: (outcome: boolean) => void;
 }
 
-function MarketCard({ market, currentUserId, onBet }: MarketCardProps) {
+function MarketCard({ market, currentUserId, groupMemberCount, onBet }: MarketCardProps) {
   const { label: countdownLabel, past: deadlinePassed } = useCountdown(market.deadline);
+
+  const [votes, setVotes] = useState<Vote[]>([]);
+  const [userVote, setUserVote] = useState<Vote | null>(null);
+  const [optimisticVote, setOptimisticVote] = useState<boolean | null>(null);
+  const [isEditingVote, setIsEditingVote] = useState(false);
+  const [payoutAmount, setPayoutAmount] = useState<number | null>(null);
+  const [refundAmount, setRefundAmount] = useState<number | null>(null);
+  const [showPayoutAnim, setShowPayoutAnim] = useState(false);
+  const [triggering, setTriggering] = useState(false);
+  const [voting, setVoting] = useState(false);
+
+  useEffect(() => {
+    if (market.status !== "VOTING" && market.status !== "RESOLVED") return;
+    const q = query(collection(db, "votes"), where("marketId", "==", market.id));
+    const unsub = onSnapshot(q, (snap) => {
+      const liveVotes = snap.docs.map((d) => d.data() as Vote);
+      setVotes(liveVotes);
+      if (currentUserId) {
+        setUserVote(liveVotes.find((v) => v.userId === currentUserId) || null);
+      }
+    });
+    return unsub;
+  }, [market.id, market.status, currentUserId]);
+
+  useEffect(() => {
+    if (market.status !== "RESOLVED" && market.status !== "DISPUTED") return;
+    if (!currentUserId) return;
+    const q = query(
+      collection(db, "transactions"),
+      where("marketId", "==", market.id),
+      where("userId", "==", currentUserId)
+    );
+    const unsub = onSnapshot(q, (snap) => {
+      const txs = snap.docs.map((d) => d.data() as Transaction);
+      const payoutTx = txs.find((t) => t.type === "PAYOUT");
+      const refundTx = txs.find((t) => t.type === "REFUND");
+      if (payoutTx) {
+        setPayoutAmount(payoutTx.amount);
+        if (market.status === "RESOLVED") setShowPayoutAnim(true);
+      }
+      if (refundTx) setRefundAmount(refundTx.amount);
+    });
+    return unsub;
+  }, [market.id, market.status, currentUserId]);
+
+  useEffect(() => {
+    if (showPayoutAnim) {
+      const timer = setTimeout(() => setShowPayoutAnim(false), 4000);
+      return () => clearTimeout(timer);
+    }
+  }, [showPayoutAnim]);
+
+  async function handleTriggerVote() {
+    setTriggering(true);
+    try {
+      await fetch(`/api/v1/markets/${market.id}/trigger`, { method: "POST" });
+    } catch (e) {
+      console.error("Failed to trigger vote:", e);
+    } finally {
+      setTriggering(false);
+    }
+  }
+
+  async function handleVote(outcome: boolean) {
+    setVoting(true);
+    setOptimisticVote(outcome); // Instantly update the UI
+    setIsEditingVote(false); // Hide the buttons if we were editing
+    try {
+      await fetch(`/api/v1/markets/${market.id}/vote`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ outcome }),
+      });
+    } catch (e) {
+      console.error("Failed to vote:", e);
+      setOptimisticVote(null); // Revert on network failure
+    } finally {
+      setVoting(false);
+    }
+  }
+
   const total = market.yesPool + market.noPool;
   const isCreator = currentUserId === market.creatorId;
 
   return (
-    <div className="rounded-xl border border-zinc-200 bg-white p-5">
+    <div className="relative overflow-hidden rounded-xl border border-zinc-200 bg-white p-5">
+      {showPayoutAnim && payoutAmount !== null && (
+        <div className="absolute inset-0 z-10 flex items-center justify-center bg-emerald-500/90 backdrop-blur-sm animate-in fade-in zoom-in duration-500">
+          <div className="text-center text-white">
+            <div className="mb-2 animate-bounce text-5xl font-black">+{payoutAmount}</div>
+            <div className="font-bold uppercase tracking-widest text-emerald-100">Coins Won!</div>
+          </div>
+        </div>
+      )}
       <div className="mb-3 flex items-start justify-between gap-3">
         <div className="flex-1">
           <div className="text-base font-bold">{market.question}</div>
@@ -100,37 +190,123 @@ function MarketCard({ market, currentUserId, onBet }: MarketCardProps) {
         </div>
       </div>
 
-      {/* Action row. Past-deadline shows the voting CTA; otherwise everyone
-          (including the creator under interpretation B) can place a bet via
-          the YES/NO buttons. See lib/market-validation.ts header for the
-          revert checklist if interpretation A is restored. */}
-      {deadlinePassed ? (
-        <div className="rounded-lg bg-amber-100 px-3 py-2 text-center text-xs font-semibold text-amber-800">
-          Voting available
-        </div>
-      ) : (
-        <>
-          {isCreator && (
-            <div className="mb-2 text-center text-xs font-semibold uppercase tracking-wide text-zinc-400">
-              Your market
-            </div>
-          )}
-          <div className="grid grid-cols-2 gap-2">
+      {/* Action row depending on market status */}
+      {market.status === "OPEN" ? (
+        deadlinePassed ? (
+          <div className="mt-4">
             <button
-              onClick={() => onBet(true)}
-              className="rounded-lg border border-emerald-500 bg-white px-3 py-2 text-sm font-bold text-emerald-700 hover:bg-emerald-50"
+              onClick={handleTriggerVote}
+              disabled={triggering}
+              className="w-full rounded-lg bg-indigo-600 py-3 text-sm font-extrabold text-white hover:bg-indigo-700 disabled:opacity-50"
             >
-              Bet YES
-            </button>
-            <button
-              onClick={() => onBet(false)}
-              className="rounded-lg border border-red-400 bg-white px-3 py-2 text-sm font-bold text-red-600 hover:bg-red-50"
-            >
-              Bet NO
+              {triggering ? "Triggering..." : "Trigger Vote"}
             </button>
           </div>
-        </>
-      )}
+        ) : (
+          <>
+            {isCreator && (
+              <div className="mb-2 text-center text-xs font-semibold uppercase tracking-wide text-zinc-400">
+                Your market
+              </div>
+            )}
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                onClick={() => onBet(true)}
+                className="rounded-lg border border-emerald-500 bg-white px-3 py-2 text-sm font-bold text-emerald-700 hover:bg-emerald-50"
+              >
+                Bet YES
+              </button>
+              <button
+                onClick={() => onBet(false)}
+                className="rounded-lg border border-red-400 bg-white px-3 py-2 text-sm font-bold text-red-600 hover:bg-red-50"
+              >
+                Bet NO
+              </button>
+            </div>
+          </>
+        )
+      ) : market.status === "VOTING" ? (
+        <div className="mt-4 rounded-xl border-2 border-indigo-100 bg-indigo-50 p-4">
+          <div className="mb-3 text-center">
+            <h3 className="font-extrabold text-indigo-900">Vote on Outcome</h3>
+            <p className="mt-1 text-xs text-indigo-700">
+              Resolve to YES: {market.winCondition}
+            </p>
+          </div>
+
+          <div className="mb-4">
+            <div className="mb-1 flex justify-between text-xs font-bold text-indigo-800">
+              <span>{votes.length} votes</span>
+              <span>{Math.ceil(groupMemberCount * (2 / 3))} needed</span>
+            </div>
+            <div className="h-2 w-full overflow-hidden rounded-full bg-indigo-200">
+              <div
+                className="h-full bg-indigo-600 transition-all duration-500"
+                style={{ width: `${Math.min(100, (votes.length / Math.ceil(groupMemberCount * (2 / 3))) * 100)}%` }}
+              />
+            </div>
+          </div>
+
+          {(!userVote && optimisticVote === null) || isEditingVote ? (
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                onClick={() => handleVote(true)}
+                disabled={voting}
+                className="rounded-lg bg-emerald-600 py-2 text-sm font-extrabold text-white hover:bg-emerald-700 disabled:opacity-50"
+              >
+                Agree (YES)
+              </button>
+              <button
+                onClick={() => handleVote(false)}
+                disabled={voting}
+                className="rounded-lg bg-red-600 py-2 text-sm font-extrabold text-white hover:bg-red-700 disabled:opacity-50"
+              >
+                Disagree (NO)
+              </button>
+              {isEditingVote && (userVote || optimisticVote !== null) && (
+                <button
+                  onClick={() => setIsEditingVote(false)}
+                  className="col-span-2 mt-2 text-xs font-semibold text-indigo-600 hover:text-indigo-800"
+                >
+                  Cancel editing
+                </button>
+              )}
+            </div>
+          ) : (
+            <div className="text-center">
+              <div className="text-sm font-bold text-indigo-800">
+                You voted {(userVote ? userVote.outcome : optimisticVote) ? "YES" : "NO"}. Waiting for others…
+              </div>
+              <button
+                onClick={() => setIsEditingVote(true)}
+                className="mt-2 text-xs font-semibold text-indigo-600 underline hover:text-indigo-800"
+              >
+                Change vote
+              </button>
+            </div>
+          )}
+        </div>
+      ) : market.status === "RESOLVED" ? (
+        <div className="mt-4 text-center">
+          <div className="inline-block rounded-full bg-emerald-100 px-4 py-2 font-bold text-emerald-800">
+            Market Resolved
+          </div>
+          {payoutAmount !== null && (
+            <div className="mt-2 text-sm font-bold text-emerald-600">
+              You won {payoutAmount} coins!
+            </div>
+          )}
+        </div>
+      ) : market.status === "DISPUTED" ? (
+        <div className="mt-4 rounded-lg bg-red-100 p-3 text-center">
+          <div className="font-bold text-red-800">Market disputed — stakes refunded</div>
+          {refundAmount !== null && (
+            <div className="mt-1 text-xs font-semibold text-red-600">
+              Refunded: {refundAmount} coins
+            </div>
+          )}
+        </div>
+      ) : null}
     </div>
   );
 }
@@ -221,6 +397,7 @@ export default function GroupFeedPage() {
               key={market.id}
               market={market}
               currentUserId={user?.uid}
+              groupMemberCount={group?.memberCount ?? 1}
               onBet={(outcome) => setBetModal({ market, outcome })}
             />
           ))}
