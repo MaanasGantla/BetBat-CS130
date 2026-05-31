@@ -25,11 +25,26 @@ const app = isFirstInit ? initializeApp(firebaseConfig) : getApp();
 // some proxies), returning 404 + CORS errors against localhost. Long-polling
 // uses plain HTTP and always works locally. Must be called via
 // initializeFirestore BEFORE any getFirestore call for the same app.
+//
+// We attempt initializeFirestore unconditionally when targeting the emulator,
+// rather than gating on isFirstInit. Turbopack's HMR can re-evaluate this
+// module after Firestore is already initialized for the app, which would
+// otherwise leave us with a default-transport instance that fails CORS.
+// initializeFirestore throws if Firestore was already initialized, in which
+// case we fall back to the existing instance.
 let firestore: Firestore;
-if (isFirstInit && useEmulator) {
-  firestore = initializeFirestore(app, {
-    experimentalForceLongPolling: true,
-  });
+if (useEmulator) {
+  // initializeFirestore throws if Firestore is already initialized for this
+  // app — Turbopack HMR can re-evaluate this module after the first init.
+  // The catch falls back to the existing instance, which should already have
+  // long-polling from the first evaluation.
+  try {
+    firestore = initializeFirestore(app, {
+      experimentalForceLongPolling: true,
+    });
+  } catch {
+    firestore = getFirestore(app);
+  }
 } else {
   firestore = getFirestore(app);
 }
@@ -39,8 +54,18 @@ export const db = firestore;
 
 // Route both SDKs to the local emulator when the dev flag is set. The emulator
 // binds to 0.0.0.0 (per firebase.json) so connections via "localhost" succeed
-// regardless of the host platform's loopback resolution.
-if (isFirstInit && useEmulator) {
-  connectAuthEmulator(auth, "http://localhost:9099", { disableWarnings: true });
-  connectFirestoreEmulator(db, "localhost", 8080);
+// regardless of the host platform's loopback resolution. The connect calls
+// throw if invoked twice on the same instance — tolerate that since HMR can
+// re-import this module.
+if (useEmulator) {
+  try {
+    connectAuthEmulator(auth, "http://localhost:9099", { disableWarnings: true });
+  } catch {
+    /* already connected */
+  }
+  try {
+    connectFirestoreEmulator(db, "localhost", 8080);
+  } catch {
+    /* already connected */
+  }
 }

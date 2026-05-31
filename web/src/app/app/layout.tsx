@@ -1,28 +1,19 @@
 "use client";
 
-import { type ReactNode, useEffect, useState } from "react";
+import { type ReactNode, useEffect } from "react";
 import { useRouter } from "next/navigation";
-import { onSnapshot, doc } from "firebase/firestore";
 import { AppNav } from "../../components/AppNav";
 import { useAuth } from "../../lib/AuthContext";
-import { db } from "../../lib/firebase";
+import { useUserBalance } from "../../lib/useUserBalance";
 
 function AppShell({ children }: { children: ReactNode }) {
   const { user, loading, logout } = useAuth();
   const router = useRouter();
-  const [balance, setBalance] = useState<number | null>(null);
+  const balance = useUserBalance(user?.uid);
 
   useEffect(() => {
     if (!loading && !user) router.replace("/auth");
   }, [user, loading, router]);
-
-  useEffect(() => {
-    if (!user) return;
-    const unsub = onSnapshot(doc(db, "users", user.uid), (snap) => {
-      if (snap.exists()) setBalance(snap.data().balance as number);
-    });
-    return unsub;
-  }, [user]);
 
   if (loading || !user) {
     return (
