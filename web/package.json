@@ -11,6 +11,8 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:ui": "vitest --ui",
+    "test:perf:snapshot": "node scripts/perf/snapshot-latency.mjs",
+    "test:perf:bets": "node scripts/perf/concurrent-bets.mjs",
     "deploy:rules": "cd .. && firebase deploy --only firestore:rules",
     "deploy:indexes": "cd .. && firebase deploy --only firestore:indexes",
     "deploy:firebase": "cd .. && firebase deploy --only firestore:rules,firestore:indexes"
