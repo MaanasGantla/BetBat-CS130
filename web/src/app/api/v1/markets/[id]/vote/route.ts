@@ -84,6 +84,7 @@ export async function POST(
 
       tx.set(voteRef, {
         marketId,
+        groupId: market.groupId,
         userId: uid,
         outcome: body.outcome,
         created_at: FieldValue.serverTimestamp(),

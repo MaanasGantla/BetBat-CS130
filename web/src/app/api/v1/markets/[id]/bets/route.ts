@@ -3,6 +3,7 @@ import { FieldValue } from "firebase-admin/firestore";
 import { getAdminDb } from "@/lib/firebase-admin";
 import { AuthError, requireAuth } from "@/lib/auth";
 import { validateBetCreate } from "@/lib/bet-validation";
+import { checkRateLimit } from "@/lib/rate-limit";
 
 // POST /api/v1/markets/:id/bets — place a bet on an open market.
 // Atomically deducts from user balance, increments the chosen pool, and
@@ -37,6 +38,14 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   }
 
   const { outcome, amount } = validation.value;
+
+  if (!(await checkRateLimit(uid, "bets", 50))) {
+    return NextResponse.json(
+      { error: "Rate limit exceeded: max 50 bets per day" },
+      { status: 429 },
+    );
+  }
+
   const db = getAdminDb();
 
   try {
@@ -55,6 +64,12 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
 
       const market = marketSnap.data()!;
       const balance = (userSnap.data()?.balance as number) ?? 0;
+
+      const memberRef = db.collection("groups").doc(market.groupId).collection("members").doc(uid);
+      const memberSnap = await tx.get(memberRef);
+      if (!memberSnap.exists) {
+        throw new HttpError(403, "Not a member of this group");
+      }
 
       if (market.status !== "OPEN") {
         throw new HttpError(400, "Market is not open for betting");
@@ -78,6 +93,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       });
       tx.set(betRef, {
         marketId,
+        groupId: market.groupId,
         userId: uid,
         outcome,
         amount,
