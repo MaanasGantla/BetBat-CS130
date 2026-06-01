@@ -142,6 +142,32 @@ describe("validateMarketCreate — deadline", () => {
     expect(r.value.deadline).toBe(iso);
     expect(r.value.deadlineDate.toISOString()).toBe(iso);
   });
+
+  it("rejects deadline less than 1 hour in the future by default", () => {
+    const soon = new Date(Date.now() + 30 * 60 * 1000).toISOString(); // 30 min
+    expectFieldError(validateMarketCreate(validBody({ deadline: soon })), "deadline");
+  });
+
+  it("rejects deadline 30 seconds in the future by default", () => {
+    const veryShort = new Date(Date.now() + 30 * 1000).toISOString();
+    expectFieldError(validateMarketCreate(validBody({ deadline: veryShort })), "deadline");
+  });
+
+  it("accepts a 30-second deadline when allowShortDeadlines is true (demo mode)", () => {
+    const veryShort = new Date(Date.now() + 30 * 1000).toISOString();
+    const r = validateMarketCreate(validBody({ deadline: veryShort }), {
+      allowShortDeadlines: true,
+    });
+    expect(r.ok).toBe(true);
+  });
+
+  it("still rejects past deadlines even with allowShortDeadlines", () => {
+    const past = new Date(Date.now() - 1000).toISOString();
+    expectFieldError(
+      validateMarketCreate(validBody({ deadline: past }), { allowShortDeadlines: true }),
+      "deadline",
+    );
+  });
 });
 
 describe("validateMarketCreate — openingStake", () => {
