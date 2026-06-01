@@ -21,29 +21,38 @@ export default function JoinPage() {
   useEffect(() => {
     if (authLoading) return;
     if (!user) {
-      setState("found"); // show sign-in prompt without querying
+      // Show the sign-in prompt without querying invites. Suppressed lint:
+      // restructuring the state derivation to render-time would require
+      // refactoring every state-dependent JSX branch below.
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setState("found");
       return;
+    }
+    let cancelled = false;
+    async function lookupInvite() {
+      setState("loading");
+      const snap = await getDoc(doc(db, "invites", code.toUpperCase()));
+      if (cancelled) return;
+      if (!snap.exists()) {
+        setState("not-found");
+        return;
+      }
+      const data = snap.data() as Invite;
+      setInvite(data);
+
+      const memberSnap = await getDoc(doc(db, "groups", data.groupId, "members", user!.uid));
+      if (cancelled) return;
+      if (memberSnap.exists()) {
+        setState("already-member");
+        return;
+      }
+      setState("found");
     }
     lookupInvite();
-  }, [user, authLoading]);
-
-  async function lookupInvite() {
-    setState("loading");
-    const snap = await getDoc(doc(db, "invites", code.toUpperCase()));
-    if (!snap.exists()) {
-      setState("not-found");
-      return;
-    }
-    const data = snap.data() as Invite;
-    setInvite(data);
-
-    const memberSnap = await getDoc(doc(db, "groups", data.groupId, "members", user!.uid));
-    if (memberSnap.exists()) {
-      setState("already-member");
-      return;
-    }
-    setState("found");
-  }
+    return () => {
+      cancelled = true;
+    };
+  }, [user, authLoading, code]);
 
   async function handleJoin() {
     if (!user || !invite) return;
@@ -79,7 +88,7 @@ export default function JoinPage() {
         {!user && (
           <>
             <div className="mb-4 text-5xl">🦇</div>
-            <h1 className="text-xl font-extrabold">You've been invited to BetBat</h1>
+            <h1 className="text-xl font-extrabold">You&apos;ve been invited to BetBat</h1>
             <p className="mt-2 text-sm text-zinc-500">
               Sign in to join this group and start predicting with your friends.
             </p>
@@ -96,7 +105,7 @@ export default function JoinPage() {
           <>
             <h1 className="text-xl font-extrabold">Invalid invite link</h1>
             <p className="mt-2 text-sm text-zinc-500">
-              This link doesn't exist or may have expired.
+              This link doesn&apos;t exist or may have expired.
             </p>
           </>
         )}
@@ -105,7 +114,7 @@ export default function JoinPage() {
           <>
             <h1 className="text-xl font-extrabold">Already a member</h1>
             <p className="mt-2 text-sm text-zinc-500">
-              You're already in <span className="font-semibold">{invite.groupName}</span>.
+              You&apos;re already in <span className="font-semibold">{invite.groupName}</span>.
             </p>
             <button
               onClick={() => router.push(`/app/groups/${invite.groupId}`)}
@@ -120,7 +129,7 @@ export default function JoinPage() {
           <>
             <h1 className="text-xl font-extrabold">Join {invite.groupName}</h1>
             <p className="mt-2 text-sm text-zinc-500">
-              You've been invited to join this group on BetBat.
+              You&apos;ve been invited to join this group on BetBat.
             </p>
             <button
               onClick={handleJoin}

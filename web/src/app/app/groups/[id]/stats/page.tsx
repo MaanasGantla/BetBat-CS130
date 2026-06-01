@@ -43,8 +43,10 @@ export default function GroupStatsPage() {
         }
         const data = await res.json();
         if (!cancelled) setStats(data.stats);
-      } catch (err: any) {
-        if (!cancelled) setError(err.message);
+      } catch (err: unknown) {
+        if (!cancelled) {
+          setError(err instanceof Error ? err.message : "Failed to load stats");
+        }
       } finally {
         if (!cancelled) setLoading(false);
       }
