@@ -4,6 +4,7 @@ import { getAdminDb } from "@/lib/firebase-admin";
 import { AuthError, requireAuth } from "@/lib/auth";
 import type { Market, Group, Bet } from "@/lib/types";
 import { calculatePayout } from "@/lib/market-validation";
+import { validateVote } from "@/lib/vote-validation";
 
 export async function POST(
   req: NextRequest,
@@ -19,15 +20,21 @@ export async function POST(
     return NextResponse.json({ error: "Authentication failed" }, { status: 401 });
   }
 
-  let body: { outcome: boolean };
+  let parsed: unknown;
   try {
-    body = await req.json();
-    if (typeof body.outcome !== "boolean") {
-      throw new Error();
-    }
+    parsed = await req.json();
   } catch {
-    return NextResponse.json({ error: "Invalid body, expected { outcome: boolean }" }, { status: 400 });
+    return NextResponse.json({ error: "Body must be valid JSON" }, { status: 400 });
   }
+
+  const validation = validateVote(parsed);
+  if (!validation.ok) {
+    return NextResponse.json(
+      { error: "Validation failed", details: validation.errors },
+      { status: 400 },
+    );
+  }
+  const { outcome } = validation.value;
 
   const marketId = (await params).id;
   const db = getAdminDb();
@@ -67,8 +74,8 @@ export async function POST(
 
       const group = groupSnap.data() as Group;
 
-      const newYesCount = (market.voteYesCount || 0) + (body.outcome ? 1 : 0);
-      const newNoCount = (market.voteNoCount || 0) + (!body.outcome ? 1 : 0);
+      const newYesCount = (market.voteYesCount || 0) + (outcome ? 1 : 0);
+      const newNoCount = (market.voteNoCount || 0) + (!outcome ? 1 : 0);
 
       const threshold = Math.ceil((group.memberCount || 1) * (2 / 3));
       let resolvedOutcome: boolean | null = null;
@@ -85,7 +92,7 @@ export async function POST(
       tx.set(voteRef, {
         marketId,
         userId: uid,
-        outcome: body.outcome,
+        outcome: outcome,
         created_at: FieldValue.serverTimestamp(),
       });
 
