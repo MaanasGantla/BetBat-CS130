@@ -56,6 +56,18 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       const market = marketSnap.data()!;
       const balance = (userSnap.data()?.balance as number) ?? 0;
 
+      // Group-membership check. Same pattern as the vote route — any bet on a
+      // market in a group the user is not in returns 403.
+      const memberRef = db
+        .collection("groups")
+        .doc(market.groupId)
+        .collection("members")
+        .doc(uid);
+      const memberSnap = await tx.get(memberRef);
+      if (!memberSnap.exists) {
+        throw new HttpError(403, "User is not a member of this group");
+      }
+
       if (market.status !== "OPEN") {
         throw new HttpError(400, "Market is not open for betting");
       }
