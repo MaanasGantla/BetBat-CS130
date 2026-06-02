@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { FieldValue } from "firebase-admin/firestore";
 import { getAdminDb } from "@/lib/firebase-admin";
 import { AuthError, requireAuth } from "@/lib/auth";
+import { HttpError } from "@/lib/errors";
 import type { Market } from "@/lib/types";
 
 export async function POST(
@@ -69,8 +70,3 @@ export async function POST(
   }
 }
 
-class HttpError extends Error {
-  constructor(public status: number, message: string) {
-    super(message);
-  }
-}

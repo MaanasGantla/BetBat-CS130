@@ -30,10 +30,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         const userRef = doc(db, "users", firebaseUser.uid);
         const snap = await getDoc(userRef);
         if (!snap.exists()) {
+          // Field set must match the hasOnly() whitelist in firestore.rules
+          // for users/{uid} create — see PR #48.
+          // balance: 1000 is also required by the users/{uid} create rule.
           await setDoc(userRef, {
             username: firebaseUser.displayName ?? "Anonymous",
             avatarUrl: firebaseUser.photoURL ?? "",
             balance: 1000,
+            groupIds: [],
             created_at: serverTimestamp(),
           });
         }

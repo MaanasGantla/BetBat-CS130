@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { FieldValue, Timestamp } from "firebase-admin/firestore";
 import { getAdminDb } from "@/lib/firebase-admin";
 import { AuthError, requireAuth } from "@/lib/auth";
+import { HttpError } from "@/lib/errors";
 import {
   splitOpeningStake,
   validateMarketCreate,
@@ -176,16 +177,5 @@ export async function POST(req: NextRequest) {
     // Surface unexpected errors with a server log; never leak internals to client.
     console.error("POST /api/v1/markets failed:", err);
     return NextResponse.json({ error: "Internal server error" }, { status: 500 });
-  }
-}
-
-// Local error class so transaction logic can short-circuit with a status code
-// rather than wrapping every check in a separate Promise rejection.
-class HttpError extends Error {
-  constructor(
-    public status: number,
-    message: string,
-  ) {
-    super(message);
   }
 }
