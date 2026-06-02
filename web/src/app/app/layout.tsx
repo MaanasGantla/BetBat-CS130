@@ -17,8 +17,8 @@ function AppShell({ children }: { children: ReactNode }) {
 
   if (loading || !user) {
     return (
-      <div className="flex min-h-screen items-center justify-center">
-        <div className="h-8 w-8 animate-spin rounded-full border-4 border-zinc-200 border-t-zinc-900" />
+      <div className="flex min-h-screen items-center justify-center bg-zinc-950">
+        <div className="h-8 w-8 animate-spin rounded-full border-4 border-zinc-700 border-t-violet-500" />
       </div>
     );
   }
@@ -29,21 +29,21 @@ function AppShell({ children }: { children: ReactNode }) {
   }
 
   return (
-    <div className="min-h-screen bg-zinc-50">
-      <header className="border-b border-zinc-200 bg-white">
+    <div className="min-h-screen bg-zinc-950">
+      <header className="border-b border-zinc-800 bg-zinc-900">
         <div className="mx-auto flex max-w-6xl items-center justify-between px-6 py-4">
           <div className="flex items-center gap-3">
-            <div className="h-9 w-9 rounded-lg bg-zinc-900" />
+            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-violet-600 text-lg">🦇</div>
             <div>
-              <div className="text-sm font-extrabold leading-4">BetBat</div>
-              <div className="text-xs text-zinc-600">Group dashboard</div>
+              <div className="text-sm font-extrabold leading-4 text-white">BetBat</div>
+              <div className="text-xs text-zinc-500">Group dashboard</div>
             </div>
           </div>
 
           <div className="flex items-center gap-3">
             {balance !== null && (
-              <div className="rounded-full bg-zinc-100 px-3 py-1 text-xs font-bold text-zinc-800">
-                {balance.toLocaleString()} coins
+              <div className="rounded-full border border-violet-800 bg-violet-950 px-3 py-1 text-xs font-bold text-violet-400">
+                ✦ {balance.toLocaleString()}
               </div>
             )}
             {user.photoURL ? (
@@ -54,16 +54,16 @@ function AppShell({ children }: { children: ReactNode }) {
                 referrerPolicy="no-referrer"
               />
             ) : (
-              <div className="flex h-8 w-8 items-center justify-center rounded-full bg-zinc-300 text-xs font-bold text-zinc-700">
+              <div className="flex h-8 w-8 items-center justify-center rounded-full bg-violet-700 text-xs font-bold text-white">
                 {(user.displayName ?? "?")[0].toUpperCase()}
               </div>
             )}
-            <span className="hidden text-sm font-semibold text-zinc-700 sm:block">
+            <span className="hidden text-sm font-semibold text-zinc-300 sm:block">
               {user.displayName}
             </span>
             <button
               onClick={handleLogout}
-              className="rounded-lg border border-zinc-300 bg-white px-3 py-1.5 text-sm font-semibold hover:bg-zinc-50"
+              className="rounded-lg border border-zinc-700 bg-zinc-800 px-3 py-1.5 text-sm font-semibold text-zinc-300 hover:bg-zinc-700 hover:text-white"
             >
               Sign out
             </button>

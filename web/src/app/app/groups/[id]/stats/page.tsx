@@ -13,16 +13,18 @@ interface UserStats {
   totalWon: number;
   totalLost: number;
   roi: number;
-  accuracy: number; 
+  accuracy: number;
   currentStreak: number;
   marketsParticipated: number;
   rankDelta: "UP" | "DOWN" | "SAME";
 }
 
+const MEDALS = ["🥇", "🥈", "🥉"];
+
 export default function GroupStatsPage() {
   const { id } = useParams<{ id: string }>();
   const { user } = useAuth();
-  
+
   const [stats, setStats] = useState<UserStats[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -35,18 +37,16 @@ export default function GroupStatsPage() {
       try {
         const token = await auth.currentUser?.getIdToken();
         const res = await fetch(`/api/v1/groups/${id}/stats`, {
-          headers: token ? { Authorization: `Bearer ${token}` } : undefined
+          headers: token ? { Authorization: `Bearer ${token}` } : undefined,
         });
         if (!res.ok) {
           const err = await res.json().catch(() => ({}));
-          throw new Error(err.error || "Failed to load stats");
+          throw new Error((err as { error?: string }).error || "Failed to load stats");
         }
         const data = await res.json();
         if (!cancelled) setStats(data.stats);
       } catch (err: unknown) {
-        if (!cancelled) {
-          setError(err instanceof Error ? err.message : "Failed to load stats");
-        }
+        if (!cancelled) setError(err instanceof Error ? err.message : "Failed to load stats");
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -58,127 +58,128 @@ export default function GroupStatsPage() {
   if (loading) {
     return (
       <div className="flex justify-center py-12">
-        <div className="h-6 w-6 animate-spin rounded-full border-4 border-zinc-200 border-t-zinc-900" />
+        <div className="h-6 w-6 animate-spin rounded-full border-4 border-zinc-700 border-t-violet-500" />
       </div>
     );
   }
 
   if (error) {
     return (
-      <div className="rounded-xl border border-red-200 bg-red-50 p-6 text-red-700">
+      <div className="rounded-xl border border-red-900 bg-red-950/40 p-6 text-red-400">
         <p className="font-bold">Error loading stats</p>
         <p className="text-sm">{error}</p>
       </div>
     );
   }
 
-  const myStats = stats.find(s => s.userId === user?.uid);
+  const myStats = stats.find((s) => s.userId === user?.uid);
 
   return (
     <div>
-      <h1 className="mb-6 text-2xl font-extrabold">Group Statistics</h1>
+      <h1 className="mb-6 text-2xl font-extrabold text-white">Group Statistics</h1>
 
-      <div className="mb-6 flex gap-2 border-b border-zinc-200 pb-px">
-        <button
-          onClick={() => setActiveTab("MY_STATS")}
-          className={`border-b-2 px-4 py-2 text-sm font-bold ${
-            activeTab === "MY_STATS"
-              ? "border-zinc-900 text-zinc-900"
-              : "border-transparent text-zinc-500 hover:text-zinc-700"
-          }`}
-        >
-          My Stats
-        </button>
-        <button
-          onClick={() => setActiveTab("LEADERBOARD")}
-          className={`border-b-2 px-4 py-2 text-sm font-bold ${
-            activeTab === "LEADERBOARD"
-              ? "border-zinc-900 text-zinc-900"
-              : "border-transparent text-zinc-500 hover:text-zinc-700"
-          }`}
-        >
-          Leaderboard
-        </button>
+      <div className="mb-6 flex gap-6 border-b border-zinc-800">
+        {(["MY_STATS", "LEADERBOARD"] as const).map((tab) => (
+          <button
+            key={tab}
+            onClick={() => setActiveTab(tab)}
+            className={[
+              "border-b-2 pb-3 pt-1 text-sm font-semibold transition-colors",
+              activeTab === tab
+                ? "border-violet-600 text-violet-400"
+                : "border-transparent text-zinc-500 hover:text-zinc-100",
+            ].join(" ")}
+          >
+            {tab === "MY_STATS" ? "My Stats" : "Leaderboard"}
+          </button>
+        ))}
       </div>
 
       {activeTab === "MY_STATS" && (
         <div className="animate-in fade-in slide-in-from-bottom-2 duration-300">
           {!myStats ? (
-            <div className="rounded-xl bg-white p-8 text-center text-zinc-500 shadow-sm border border-zinc-200">
+            <div className="rounded-xl border border-dashed border-zinc-700 bg-zinc-900 p-8 text-center text-zinc-400">
               No stats available yet. Place some bets to get started!
             </div>
           ) : (
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-              <StatCard label="Total Coins Won" value={`${myStats.totalWon}`} color="text-emerald-600" />
-              <StatCard label="Total Coins Lost" value={`${myStats.totalLost}`} color="text-red-600" />
-              <StatCard label="Net Profit" value={`${myStats.lifetimeEarnings > 0 ? "+" : ""}${myStats.lifetimeEarnings}`} color={myStats.lifetimeEarnings > 0 ? "text-emerald-600" : myStats.lifetimeEarnings < 0 ? "text-red-600" : ""} />
-              <StatCard label="ROI" value={`${myStats.roi}%`} />
-              <StatCard label="Accuracy (Count)" value={`${myStats.accuracy}%`} />
-              <StatCard 
-                label="Current Streak" 
-                value={`${Math.abs(myStats.currentStreak)} ${myStats.currentStreak > 0 ? "Wins" : myStats.currentStreak < 0 ? "Losses" : "None"}`} 
-                color={myStats.currentStreak > 0 ? "text-amber-500" : myStats.currentStreak < 0 ? "text-zinc-500" : ""}
+              <StatCard label="Total Coins Won" value={`✦ ${myStats.totalWon}`} accent="emerald" />
+              <StatCard label="Total Coins Lost" value={`✦ ${myStats.totalLost}`} accent="rose" />
+              <StatCard
+                label="Net Profit"
+                value={`${myStats.lifetimeEarnings >= 0 ? "+" : ""}${myStats.lifetimeEarnings}`}
+                accent={myStats.lifetimeEarnings >= 0 ? "emerald" : "rose"}
               />
-              <StatCard label="Markets Participated" value={`${myStats.marketsParticipated}`} />
+              <StatCard label="ROI" value={`${myStats.roi}%`} accent="zinc" />
+              <StatCard label="Accuracy" value={`${myStats.accuracy}%`} accent="zinc" />
+              <StatCard
+                label="Current Streak"
+                value={`${Math.abs(myStats.currentStreak)} ${myStats.currentStreak > 0 ? "wins 🔥" : myStats.currentStreak < 0 ? "losses" : "—"}`}
+                accent={myStats.currentStreak > 0 ? "amber" : "zinc"}
+              />
+              <StatCard label="Markets Played" value={`${myStats.marketsParticipated}`} accent="zinc" />
             </div>
           )}
         </div>
       )}
 
       {activeTab === "LEADERBOARD" && (
-        <div className="animate-in fade-in slide-in-from-bottom-2 duration-300 rounded-xl border border-zinc-200 bg-white overflow-hidden shadow-sm">
-          <table className="w-full text-left text-sm">
-            <thead className="bg-zinc-50 text-xs font-semibold uppercase text-zinc-500">
-              <tr>
-                <th className="px-6 py-4">Rank</th>
-                <th className="px-6 py-4">User</th>
-                <th className="px-6 py-4 text-right">Earnings</th>
-                <th className="px-6 py-4 text-right">ROI</th>
-                <th className="px-6 py-4 text-right">Accuracy</th>
+        <div className="animate-in fade-in slide-in-from-bottom-2 duration-300 overflow-hidden rounded-xl border border-zinc-800 bg-zinc-900">
+          <table className="w-full text-sm">
+            <thead>
+              <tr className="border-b border-zinc-800 text-left text-xs font-semibold uppercase tracking-wide text-zinc-500">
+                <th className="px-4 py-3">#</th>
+                <th className="px-4 py-3">Player</th>
+                <th className="px-4 py-3 text-right">Trend</th>
+                <th className="px-4 py-3 text-right">Earnings</th>
+                <th className="hidden px-4 py-3 text-right sm:table-cell">Accuracy</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-zinc-200">
+            <tbody>
               {stats.map((stat, idx) => (
-                <tr 
-                  key={stat.userId} 
-                  className={`transition-colors hover:bg-zinc-50 ${stat.userId === user?.uid ? "bg-amber-50/50" : ""}`}
+                <tr
+                  key={stat.userId}
+                  className={[
+                    "border-b border-zinc-800 last:border-0",
+                    stat.userId === user?.uid ? "bg-zinc-800/50" : "",
+                  ].join(" ")}
                 >
-                  <td className="px-6 py-4 font-mono font-bold text-zinc-500">
-                    <div className="flex items-center gap-2">
-                      <span className="w-4">#{idx + 1}</span>
-                      {stat.rankDelta === "UP" && <span className="text-emerald-500" title="Rank up">↑</span>}
-                      {stat.rankDelta === "DOWN" && <span className="text-red-500" title="Rank down">↓</span>}
-                      {stat.rankDelta === "SAME" && <span className="text-zinc-300 text-xs" title="No change">—</span>}
-                    </div>
+                  <td className="px-4 py-3 font-bold text-zinc-500">
+                    {MEDALS[idx] ?? `#${idx + 1}`}
                   </td>
-                  <td className="px-6 py-4 font-semibold text-zinc-900">
-                    <div className="flex items-center gap-3">
+                  <td className="px-4 py-3">
+                    <div className="flex items-center gap-2">
                       {stat.avatarUrl ? (
-                        <img src={stat.avatarUrl} alt="" className="h-8 w-8 rounded-full bg-zinc-100" />
+                        <img src={stat.avatarUrl} alt="" className="h-7 w-7 rounded-full" referrerPolicy="no-referrer" />
                       ) : (
-                        <div className="flex h-8 w-8 items-center justify-center rounded-full bg-zinc-200 text-xs font-bold text-zinc-600">
+                        <div className="flex h-7 w-7 items-center justify-center rounded-full bg-zinc-700 text-xs font-bold text-zinc-300">
                           {stat.username.charAt(0).toUpperCase()}
                         </div>
                       )}
-                      <span>{stat.username} {stat.userId === user?.uid && "(You)"}</span>
+                      <span className={["text-zinc-200", stat.userId === user?.uid ? "font-bold" : ""].join(" ")}>
+                        {stat.username}
+                      </span>
+                      {stat.userId === user?.uid && (
+                        <span className="rounded-full bg-violet-600 px-1.5 py-0.5 text-[10px] font-bold text-white">you</span>
+                      )}
                     </div>
                   </td>
-                  <td className="px-6 py-4 text-right font-mono font-bold">
-                    <span className={stat.lifetimeEarnings > 0 ? "text-emerald-600" : stat.lifetimeEarnings < 0 ? "text-red-600" : "text-zinc-600"}>
-                      {stat.lifetimeEarnings > 0 ? "+" : ""}{stat.lifetimeEarnings.toLocaleString()}
-                    </span>
+                  <td className="px-4 py-3 text-right">
+                    {stat.rankDelta === "UP" && <span className="text-xs font-semibold text-emerald-400">↑</span>}
+                    {stat.rankDelta === "DOWN" && <span className="text-xs font-semibold text-rose-400">↓</span>}
+                    {stat.rankDelta === "SAME" && <span className="text-xs text-zinc-600">—</span>}
                   </td>
-                  <td className="px-6 py-4 text-right font-mono font-semibold text-zinc-600">
-                    {stat.roi}%
+                  <td className="px-4 py-3 text-right font-bold text-emerald-400">
+                    {stat.lifetimeEarnings > 0 ? "+" : ""}{stat.lifetimeEarnings.toLocaleString()}
                   </td>
-                  <td className="px-6 py-4 text-right font-mono font-semibold text-zinc-600">
+                  <td className="hidden px-4 py-3 text-right text-zinc-400 sm:table-cell">
                     {stat.accuracy}%
                   </td>
                 </tr>
               ))}
               {stats.length === 0 && (
                 <tr>
-                  <td colSpan={5} className="px-6 py-12 text-center text-zinc-500">
+                  <td colSpan={5} className="px-4 py-12 text-center text-zinc-500">
                     No members have placed any bets yet.
                   </td>
                 </tr>
@@ -191,15 +192,26 @@ export default function GroupStatsPage() {
   );
 }
 
-function StatCard({ label, value, color }: { label: string; value: string; color?: string }) {
+function StatCard({
+  label,
+  value,
+  accent = "zinc",
+}: {
+  label: string;
+  value: string;
+  accent?: "zinc" | "emerald" | "rose" | "amber";
+}) {
+  const accentClass = {
+    zinc: "border-l-zinc-600",
+    emerald: "border-l-emerald-500",
+    rose: "border-l-rose-500",
+    amber: "border-l-amber-500",
+  }[accent];
+
   return (
-    <div className="rounded-xl border border-zinc-200 bg-white p-5 shadow-sm transition-shadow hover:shadow-md">
-      <div className="mb-1 text-xs font-semibold uppercase tracking-wide text-zinc-500">
-        {label}
-      </div>
-      <div className={`text-2xl font-black ${color || "text-zinc-900"}`}>
-        {value}
-      </div>
+    <div className={`rounded-xl border border-zinc-800 border-l-4 bg-zinc-900 p-4 ${accentClass}`}>
+      <div className="text-xs font-semibold uppercase tracking-wide text-zinc-500">{label}</div>
+      <div className="mt-1 text-xl font-extrabold text-zinc-100">{value}</div>
     </div>
   );
 }
