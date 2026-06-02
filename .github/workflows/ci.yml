@@ -70,11 +70,11 @@ jobs:
           cache: "npm"
           cache-dependency-path: web/package-lock.json
 
-      - name: Setup Java 17 (Firestore emulator)
+      - name: Setup Java 21 (Firestore emulator)
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: "17"
+          java-version: "21"
 
       - name: Install web dependencies
         working-directory: web
