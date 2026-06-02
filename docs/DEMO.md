@@ -4,6 +4,53 @@ How to run the app for a live demo, rehearsal, or seed-script run where you
 need markets to resolve in seconds instead of hours.
 
 
+## Seed data — `npm run seed:demo`
+
+`web/scripts/seed-demo.mjs` populates a target Firebase project with:
+
+- 3 demo users (Alex, Jordan, Riley) — each pre-credited with a realistic
+  balance reflecting their bet history
+- 1 group (`College Friends`, invite code `FRIENDS1`)
+- 5 markets covering every lifecycle state:
+  - `Will Maya finish her thesis by Friday?` — **OPEN, deadline 1 minute out**
+    (good for showing the countdown + auto-transition to VOTING on stage)
+  - `Will the Lakers beat the Warriors this weekend?` — **OPEN, deadline 7 days**
+    (standard view, demonstrates the betting modal)
+  - `Did it rain in LA last Saturday?` — **VOTING** (one vote already cast)
+  - `Did the Eagles win Super Bowl LX?` — **RESOLVED with payouts distributed**
+  - `Will Mike finish the whole pizza in 10 minutes?` — **DISPUTED with refunds**
+
+The script writes via the Admin SDK so it bypasses the API layer entirely.
+All IDs are deterministic (e.g. `demo-market-resolved`) so running the
+script twice is a no-op rather than duplicating data.
+
+### Safety
+
+The script **refuses to run** unless one of:
+1. `FIRESTORE_EMULATOR_HOST` is set (emulator path — default for dev)
+2. **Both** `--prod` AND `--i-understand-this-writes-to-production` are
+   passed AND a service account is in `FIREBASE_SERVICE_ACCOUNT_JSON_B64`
+
+Two-flag confirmation prevents an accidental production seed.
+
+### Seed against the emulator (default)
+
+```sh
+firebase emulators:start --only firestore,auth --project betbat-98ead &
+cd web
+FIRESTORE_EMULATOR_HOST=localhost:8080 \
+FIREBASE_AUTH_EMULATOR_HOST=localhost:9099 \
+npm run seed:demo
+```
+
+### Seed against production (only for a demo run on the deployed app)
+
+```sh
+FIREBASE_SERVICE_ACCOUNT_JSON_B64=... \
+npm run seed:demo -- --prod --i-understand-this-writes-to-production
+```
+
+
 ## Time controls — `ALLOW_SHORT_DEADLINES`
 
 The market-creation endpoint (`POST /api/v1/markets`) requires deadlines to be
