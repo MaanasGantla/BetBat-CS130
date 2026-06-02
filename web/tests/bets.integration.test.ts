@@ -126,12 +126,32 @@ async function run() {
   ok("Validation response includes 'Insufficient balance' message", lowBalBody.error === "Insufficient balance", `message=${lowBalBody.error}`);
 
   // Validation Check C: Market status != OPEN
-  await db.collection("markets").doc(marketId).update({ status: "CLOSED" });
+  await db.collection("markets").doc(marketId).update({ status: "VOTING" });
   const { status: closedStatus } = await callApi(url, { amount: 10, outcome: false }, token);
-  ok("409 returned if market is not status=OPEN", closedStatus === 409, `status=${closedStatus}`);
-  
+  ok("400 returned if market is not status=OPEN", closedStatus === 400, `status=${closedStatus}`);
+
   // Re-open market for subsequent successful testing
   await db.collection("markets").doc(marketId).update({ status: "OPEN" });
+
+  // Validation Check D: non-member of the market's group is rejected with 403.
+  // Same auth pattern as create-market and vote routes.
+  const outsiderUid = "bet-outsider";
+  const outsiderToken = await mintIdToken(outsiderUid);
+  await db.collection("users").doc(outsiderUid).set({
+    name: "Outsider",
+    balance: 1000,
+    groupIds: [],
+  });
+  const { status: outsiderStatus, body: outsiderBody } = await callApi(
+    url,
+    { amount: 10, outcome: true },
+    outsiderToken,
+  );
+  ok(
+    "403 returned if user is not a member of the market's group",
+    outsiderStatus === 403,
+    `status=${outsiderStatus} body=${JSON.stringify(outsiderBody)}`,
+  );
 
   // =========================================================================
   // STEP 3: Single Atomic Bet Workflow & Asset Invariants
