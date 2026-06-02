@@ -11,6 +11,9 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:ui": "vitest --ui",
+    "test:perf:snapshot": "node scripts/perf/snapshot-latency.mjs",
+    "test:perf:bets": "node scripts/perf/concurrent-bets.mjs",
+    "analyze": "ANALYZE=true next build --webpack",
     "deploy:rules": "cd .. && firebase deploy --only firestore:rules",
     "deploy:indexes": "cd .. && firebase deploy --only firestore:indexes",
     "deploy:firebase": "cd .. && firebase deploy --only firestore:rules,firestore:indexes"
@@ -23,6 +26,7 @@
     "react-dom": "19.2.4"
   },
   "devDependencies": {
+    "@next/bundle-analyzer": "^16.2.7",
     "@tailwindcss/postcss": "^4",
     "@testing-library/jest-dom": "^6.9.1",
     "@testing-library/react": "^16.3.2",
