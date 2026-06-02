@@ -27,6 +27,9 @@ export interface GroupMember {
   userId: string;
   role: UserRole;
   joined_at: Timestamp;
+  // Rank as of the previous weekly snapshot. Written by a future cron job
+  // (Arnav's leaderboard-delta-arrows extra). Undefined on first creation.
+  weekly_rank?: number;
 }
 
 // invites/{code}
