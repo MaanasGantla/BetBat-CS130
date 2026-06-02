@@ -6,6 +6,7 @@ import {
   splitOpeningStake,
   validateMarketCreate,
 } from "@/lib/market-validation";
+import { checkRateLimit } from "@/lib/rate-limit";
 
 // POST /api/v1/markets — create a market in a group.
 //
@@ -68,6 +69,13 @@ export async function POST(req: NextRequest) {
     deadlineDate,
   } = validation.value;
 
+  if (!(await checkRateLimit(uid, "markets", 20))) {
+    return NextResponse.json(
+      { error: "Rate limit exceeded: max 20 markets per day" },
+      { status: 429 },
+    );
+  }
+
   // 3) Atomic transaction — all reads first, then all writes.
   // Throws on any precondition failure; we map to HTTP status below.
   const db = getAdminDb();
@@ -127,6 +135,7 @@ export async function POST(req: NextRequest) {
       // Creator's opening wager is a real bet on a chosen side.
       tx.set(betRef, {
         marketId: marketRef.id,
+        groupId,
         userId: uid,
         outcome: creatorOutcome,
         amount: openingStake,

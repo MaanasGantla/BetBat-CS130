@@ -50,16 +50,21 @@ service cloud.firestore {
       allow write: if false;
     }
 
-    // bets/{betId} — readable by signed-in users; all writes server-side
+    // bets/{betId} — readable by group members only; all writes server-side
     match /bets/{betId} {
-      allow read: if isSignedIn();
+      allow read: if isSignedIn() && isGroupMember(resource.data.groupId);
       allow write: if false;
     }
 
-    // votes/{voteId} — readable by signed-in users; all writes server-side
+    // votes/{voteId} — readable by group members only; all writes server-side
     match /votes/{voteId} {
-      allow read: if isSignedIn();
+      allow read: if isSignedIn() && isGroupMember(resource.data.groupId);
       allow write: if false;
+    }
+
+    // rateLimits/{doc} — server-side only; clients have no access
+    match /rateLimits/{doc} {
+      allow read, write: if false;
     }
 
     // transactions/{txId} — users can only read their own
