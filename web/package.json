@@ -12,6 +12,7 @@
     "test:watch": "vitest",
     "test:ui": "vitest --ui",
     "seed:demo": "node scripts/seed-demo.mjs",
+    "test:e2e": "playwright test",
     "deploy:rules": "cd .. && firebase deploy --only firestore:rules",
     "deploy:indexes": "cd .. && firebase deploy --only firestore:indexes",
     "deploy:firebase": "cd .. && firebase deploy --only firestore:rules,firestore:indexes"
@@ -24,6 +25,7 @@
     "react-dom": "19.2.4"
   },
   "devDependencies": {
+    "@playwright/test": "^1.60.0",
     "@tailwindcss/postcss": "^4",
     "@testing-library/jest-dom": "^6.9.1",
     "@testing-library/react": "^16.3.2",
@@ -36,6 +38,7 @@
     "jsdom": "^29.1.1",
     "tailwindcss": "^4",
     "typescript": "^5",
-    "vitest": "^3.2.4"
+    "vitest": "^3.2.4",
+    "wait-on": "^9.0.10"
   }
 }
