@@ -2,10 +2,16 @@ import { NextResponse, type NextRequest } from "next/server";
 import { FieldValue, Timestamp } from "firebase-admin/firestore";
 import { getAdminDb } from "@/lib/firebase-admin";
 import { AuthError, requireAuth } from "@/lib/auth";
+import { HttpError } from "@/lib/errors";
 import {
   splitOpeningStake,
   validateMarketCreate,
 } from "@/lib/market-validation";
+import { checkAndIncrementRateLimit } from "@/lib/rate-limit";
+
+// Per-user daily cap on market creations. Mitigates spam without
+// constraining realistic friend-group usage.
+const MARKET_CREATE_DAILY_LIMIT = 20;
 
 // POST /api/v1/markets — create a market in a group.
 //
@@ -100,6 +106,22 @@ export async function POST(req: NextRequest) {
         throw new HttpError(404, "User profile not found");
       }
 
+      // Daily rate limit. Reads + increments the per-action counter on the
+      // user doc inside this same transaction so the limit is atomic with
+      // the market creation itself.
+      const decision = await checkAndIncrementRateLimit({
+        tx,
+        userRef,
+        action: "marketCreate",
+        limit: MARKET_CREATE_DAILY_LIMIT,
+      });
+      if (!decision.allowed) {
+        throw new HttpError(
+          429,
+          `Daily market creation limit reached (${decision.limit}/day)`,
+        );
+      }
+
       const balance = (userSnap.data()?.balance as number) ?? 0;
       if (balance < openingStake) {
         throw new HttpError(400, "Insufficient balance for opening stake");
@@ -158,16 +180,5 @@ export async function POST(req: NextRequest) {
     // Surface unexpected errors with a server log; never leak internals to client.
     console.error("POST /api/v1/markets failed:", err);
     return NextResponse.json({ error: "Internal server error" }, { status: 500 });
-  }
-}
-
-// Local error class so transaction logic can short-circuit with a status code
-// rather than wrapping every check in a separate Promise rejection.
-class HttpError extends Error {
-  constructor(
-    public status: number,
-    message: string,
-  ) {
-    super(message);
   }
 }
