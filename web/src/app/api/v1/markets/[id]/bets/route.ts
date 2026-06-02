@@ -55,7 +55,15 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       }
 
       const market = marketSnap.data()!;
-      const balance = (userSnap.data()?.balance as number) ?? 0;
+      const balanceField = userSnap.data()?.balance;
+      // Defense-in-depth: a missing balance field would otherwise default to 0,
+      // letting any bet < 0 silently succeed against a corrupt user doc.
+      // Firestore rules prevent client writes to users.balance — this guard
+      // catches the case where the doc was created without the field.
+      if (typeof balanceField !== "number") {
+        throw new HttpError(500, "User profile is missing balance field");
+      }
+      const balance = balanceField;
 
       if (market.status !== "OPEN") {
         throw new HttpError(400, "Market is not open for betting");
