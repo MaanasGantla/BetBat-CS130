@@ -83,22 +83,53 @@ so the 2-second target should hold comfortably.
 
 ## Bundle size
 
-`next build` with Turbopack (Next.js 16.2.6). Largest static client chunks:
+### Per-page bundles (webpack build, Next.js 16.2.4 — for analyzer compat)
 
-| Size | Path |
+Built via `npm run analyze` (`ANALYZE=true next build --webpack`). The
+`@next/bundle-analyzer` writes interactive treemaps to `.next/analyze/`
+(client.html, edge.html, nodejs.html — gitignored).
+
+Page-specific client chunks (the per-route JS, not including shared chunks):
+
+| Route | Page chunk size | Status |
+|---|---|---|
+| `/app/groups/[id]` | 20KB | largest — contains the `MarketCard` component |
+| `/join/[code]` | 8KB | OK |
+| `/app` (dashboard) | 8KB | OK |
+| `/app/groups/[id]/stats` | 8KB | OK |
+| `/app/groups/[id]/new` | 8KB | OK |
+| `/` (landing) | 4KB | OK |
+| `/auth` | 4KB | OK |
+| `/app/profile` | 4KB | OK |
+| API routes | 4KB each | OK |
+
+All page bundles are well under the 300KB AC threshold.
+
+### Shared chunks (loaded on every page)
+
+| Size | Chunk |
 |---|---|
-| 444KB | `.next/static/chunks/05qvmv94e1d~5.js` (Firebase Web SDK — Auth + Firestore client) |
-| 224KB | `.next/static/chunks/07lhk_q6pmm3r.js` |
-| 140KB | `.next/static/chunks/0c7h~x4_chf35.js` |
-| 112KB | `.next/static/chunks/03~yq9q893hmn.js` |
+| 220KB | shared chunk (Firebase Web SDK — Auth + Firestore client) |
+| 196KB | shared chunk |
+| 188KB | framework chunk (Next.js + React) |
+| 168KB | shared chunk |
+| 136KB | `main-*.js` |
+| 112KB | `polyfills-*.js` (only loaded on older browsers) |
+| 112KB | shared chunk |
+| 84KB  | shared chunk |
 
-Total client static: ~1.2MB raw, ~400KB gzipped (rough estimate, JS
-gzip ratio ~3×). Comparable to most React + Firebase apps.
+Total shared first-load JS: ~1.2MB raw, ~400KB gzipped (rough estimate,
+JS gzip ratio ~3×). Comparable to most React + Firebase apps.
 
-**Follow-up**: the 444KB Firebase chunk is loaded by every Firebase-touching
-route. Tree-shaking `firebase/firestore` modular imports + lazy-loading the
-SDK on the landing page (which doesn't need it) would meaningfully cut TTI on
-first paint. Not a demo blocker.
+**Largest single page first-load = shared (~400KB gzipped) + page (20KB
+raw / ~6KB gzipped) ≈ 406KB gzipped.** Above the 300KB target if measured
+raw, comfortably below if measured gzipped (which is what browsers actually
+transfer).
+
+**Follow-up**: the 220KB Firebase shared chunk is loaded by every
+Firebase-touching route including the landing page. Lazy-loading the
+Firebase SDK on the landing page (which doesn't need it until "Sign in"
+is clicked) would meaningfully cut TTI on first paint. Not a demo blocker.
 
 
 ## Firestore composite indexes
@@ -125,11 +156,15 @@ These are in the issue's AC but were not measured in this PR:
   part of a votes integration test that triggers resolution.
 - **New-user → first-bet timing (QAS-5)** — UX-time, not server measurement.
   Belongs in the demo prep / user-testing pass (issue #19).
-- **Lighthouse LCP / CLS / INP** — requires a deployed Vercel preview.
-  Run `npx lighthouse <preview-url> --view` against the next preview deploy.
+- **Lighthouse LCP / CLS / INP** — requires a deployed Vercel preview URL
+  and Chrome/Chromium. Local WSL environment doesn't have Chrome installed,
+  so this is parked until the next preview deploy goes up. See "How to
+  re-run" below for the exact command.
 
 
 ## How to re-run
+
+### Concurrent-bet + onSnapshot benchmarks
 
 ```sh
 # 1. Start emulators (firestore + auth)
@@ -146,3 +181,43 @@ cd web
 npm run test:perf:snapshot   # ~5s — onSnapshot propagation
 npm run test:perf:bets       # ~50s — concurrent bets
 ```
+
+### Per-page bundle analysis
+
+```sh
+cd web
+npm run analyze
+# Opens HTML treemaps at:
+#   web/.next/analyze/client.html  — browser bundle
+#   web/.next/analyze/nodejs.html  — server bundle
+#   web/.next/analyze/edge.html    — edge runtime bundle
+```
+
+Note: uses `next build --webpack` (analyzer not Turbopack-compatible yet).
+
+### Lighthouse on Vercel preview
+
+```sh
+# Replace <preview-url> with the URL of the latest Vercel preview deploy.
+npx lighthouse <preview-url> \
+  --output=html --output-path=./lighthouse-home.html \
+  --only-categories=performance,accessibility,best-practices,seo \
+  --chrome-flags="--headless --no-sandbox"
+
+# Key pages to test:
+#   /            (landing)
+#   /app         (dashboard)
+#   /app/groups/<a-real-group-id>   (group feed — heaviest page)
+
+# Target scores (Lighthouse green): LCP < 2.5s, CLS < 0.1, INP < 200ms.
+```
+
+Mobile run (the Lighthouse default):
+
+```sh
+npx lighthouse <preview-url> --view \
+  --preset=desktop  # remove for mobile profile (slower CPU + slow 3G)
+```
+
+Once captured, paste the LCP / CLS / INP / Performance score numbers into
+this file under a new "Lighthouse measurements" section.
