@@ -44,6 +44,12 @@ export interface Market {
   loseCondition: string;
   status: MarketStatus;
   deadline: Timestamp;
+  // set when transitioning to VOTING
+  votingStartedAt?: Timestamp;
+  voteYesCount?: number;
+  voteNoCount?: number;
+  // set when RESOLVED
+  resolvedOutcome?: boolean;
   yesPool: number;
   noPool: number;
   created_at: Timestamp;
