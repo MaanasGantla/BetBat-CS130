@@ -6,6 +6,11 @@ import {
   splitOpeningStake,
   validateMarketCreate,
 } from "@/lib/market-validation";
+import { checkAndIncrementRateLimit } from "@/lib/rate-limit";
+
+// Per-user daily cap on market creations. Mitigates spam without
+// constraining realistic friend-group usage.
+const MARKET_CREATE_DAILY_LIMIT = 20;
 
 // POST /api/v1/markets — create a market in a group.
 //
@@ -95,6 +100,22 @@ export async function POST(req: NextRequest) {
       }
       if (!userSnap.exists) {
         throw new HttpError(404, "User profile not found");
+      }
+
+      // Daily rate limit. Reads + increments the per-action counter on the
+      // user doc inside this same transaction so the limit is atomic with
+      // the market creation itself.
+      const decision = await checkAndIncrementRateLimit({
+        tx,
+        userRef,
+        action: "marketCreate",
+        limit: MARKET_CREATE_DAILY_LIMIT,
+      });
+      if (!decision.allowed) {
+        throw new HttpError(
+          429,
+          `Daily market creation limit reached (${decision.limit}/day)`,
+        );
       }
 
       const balance = (userSnap.data()?.balance as number) ?? 0;
