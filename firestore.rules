@@ -14,7 +14,11 @@ service cloud.firestore {
     // users/{userId}
     match /users/{userId} {
       allow read: if isSignedIn() && request.auth.uid == userId;
-      allow create: if isSignedIn() && request.auth.uid == userId;
+      // Pins the initial balance at 1000 and limits the field set on create.
+      allow create: if isSignedIn()
+        && request.auth.uid == userId
+        && request.resource.data.balance == 1000
+        && request.resource.data.keys().hasOnly(['username', 'avatarUrl', 'balance', 'groupIds', 'created_at']);
       // Allow updating any field except balance and created_at (server-only)
       allow update: if isSignedIn()
         && request.auth.uid == userId
