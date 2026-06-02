@@ -56,7 +56,10 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Body must be valid JSON" }, { status: 400 });
   }
 
-  const validation = validateMarketCreate(body);
+  // Demo/dev environments may set ALLOW_SHORT_DEADLINES=true to permit
+  // sub-1-hour deadlines for live demos and seed scripts. Off by default.
+  const allowShortDeadlines = process.env.ALLOW_SHORT_DEADLINES === "true";
+  const validation = validateMarketCreate(body, { allowShortDeadlines });
   if (!validation.ok) {
     return NextResponse.json(
       { error: "Validation failed", details: validation.errors },
