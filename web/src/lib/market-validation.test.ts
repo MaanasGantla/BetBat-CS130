@@ -2,7 +2,6 @@ import { describe, it, expect } from "vitest";
 import {
   validateMarketCreate,
   splitOpeningStake,
-  calculatePayout,
   type ValidationResult,
 } from "./market-validation";
 
@@ -298,26 +297,5 @@ describe("splitOpeningStake — interpretation A (outcome omitted, scaffolding)"
   });
 });
 
-describe("calculatePayout", () => {
-  it("calculates basic proportional payout correctly", () => {
-    // 50 stake out of 100 winning pool, total pool is 300.
-    // Payout should be (50/100) * 300 = 150
-    expect(calculatePayout(50, 100, 300)).toBe(150);
-  });
-
-  it("handles winning pool of 0 by refunding stake", () => {
-    expect(calculatePayout(50, 0, 100)).toBe(50);
-    expect(calculatePayout(50, -10, 100)).toBe(50);
-  });
-
-  it("floors fractional payouts to prevent printing money", () => {
-    // 33 stake out of 100 winning pool, total pool is 1000.
-    // Payout should be (33/100) * 1000 = 330.
-    // What if it's (33/100) * 1001 = 330.33? Should be floored to 330.
-    expect(calculatePayout(33, 100, 1001)).toBe(330);
-  });
-
-  it("pays out exactly total pool when stake equals winning pool", () => {
-    expect(calculatePayout(100, 100, 500)).toBe(500);
-  });
-});
+// Tests for calculatePayout moved to resolution.test.ts (the function now
+// lives in lib/resolution.ts alongside supermajorityThreshold).

@@ -12,7 +12,7 @@ interface UserStats {
   lifetimeEarnings: number;
   totalWon: number;
   totalLost: number;
-  winRate: number; 
+  roi: number;
   accuracy: number; 
   currentStreak: number;
   marketsParticipated: number;
@@ -110,7 +110,7 @@ export default function GroupStatsPage() {
               <StatCard label="Total Coins Won" value={`${myStats.totalWon}`} color="text-emerald-600" />
               <StatCard label="Total Coins Lost" value={`${myStats.totalLost}`} color="text-red-600" />
               <StatCard label="Net Profit" value={`${myStats.lifetimeEarnings > 0 ? "+" : ""}${myStats.lifetimeEarnings}`} color={myStats.lifetimeEarnings > 0 ? "text-emerald-600" : myStats.lifetimeEarnings < 0 ? "text-red-600" : ""} />
-              <StatCard label="Win Rate (ROI)" value={`${myStats.winRate}%`} />
+              <StatCard label="ROI" value={`${myStats.roi}%`} />
               <StatCard label="Accuracy (Count)" value={`${myStats.accuracy}%`} />
               <StatCard 
                 label="Current Streak" 
@@ -131,7 +131,7 @@ export default function GroupStatsPage() {
                 <th className="px-6 py-4">Rank</th>
                 <th className="px-6 py-4">User</th>
                 <th className="px-6 py-4 text-right">Earnings</th>
-                <th className="px-6 py-4 text-right">Win Rate</th>
+                <th className="px-6 py-4 text-right">ROI</th>
                 <th className="px-6 py-4 text-right">Accuracy</th>
               </tr>
             </thead>
@@ -167,7 +167,7 @@ export default function GroupStatsPage() {
                     </span>
                   </td>
                   <td className="px-6 py-4 text-right font-mono font-semibold text-zinc-600">
-                    {stat.winRate}%
+                    {stat.roi}%
                   </td>
                   <td className="px-6 py-4 text-right font-mono font-semibold text-zinc-600">
                     {stat.accuracy}%

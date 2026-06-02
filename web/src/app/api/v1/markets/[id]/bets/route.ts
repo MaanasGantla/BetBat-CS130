@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { FieldValue } from "firebase-admin/firestore";
 import { getAdminDb } from "@/lib/firebase-admin";
 import { AuthError, requireAuth } from "@/lib/auth";
+import { HttpError } from "@/lib/errors";
 import { validateBetCreate } from "@/lib/bet-validation";
 
 // POST /api/v1/markets/:id/bets — place a bet on an open market.
@@ -104,11 +105,3 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   }
 }
 
-class HttpError extends Error {
-  constructor(
-    public status: number,
-    message: string,
-  ) {
-    super(message);
-  }
-}
