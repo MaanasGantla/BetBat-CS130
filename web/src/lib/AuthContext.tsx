@@ -1,6 +1,13 @@
 "use client";
 
-import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import {
   type User,
   onAuthStateChanged,
@@ -23,10 +30,15 @@ const AuthContext = createContext<AuthContextType | null>(null);
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
+  // Tracks the uid we've already done the first-sign-in getDoc/setDoc for.
+  // onAuthStateChanged fires on every token refresh (~1h); without this guard
+  // we'd issue a redundant Firestore read on every refresh.
+  const initializedUidRef = useRef<string | null>(null);
 
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, async (firebaseUser) => {
-      if (firebaseUser) {
+      if (firebaseUser && initializedUidRef.current !== firebaseUser.uid) {
+        initializedUidRef.current = firebaseUser.uid;
         const userRef = doc(db, "users", firebaseUser.uid);
         const snap = await getDoc(userRef);
         if (!snap.exists()) {
@@ -41,6 +53,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             created_at: serverTimestamp(),
           });
         }
+      } else if (!firebaseUser) {
+        initializedUidRef.current = null;
       }
       setUser(firebaseUser);
       setLoading(false);

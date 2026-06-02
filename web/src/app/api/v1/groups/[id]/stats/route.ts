@@ -174,7 +174,7 @@ export async function GET(
 
   for (let i = 0; i < statsArray.length; i++) {
     const memberDoc = members.find(m => m.id === statsArray[i].userId);
-    const weeklyRank = (memberDoc as any)?.weekly_rank as number | undefined;
+    const weeklyRank = (memberDoc as { weekly_rank?: number } | undefined)?.weekly_rank;
     
     if (weeklyRank === undefined || weeklyRank === i) {
       statsArray[i].rankDelta = "SAME";
