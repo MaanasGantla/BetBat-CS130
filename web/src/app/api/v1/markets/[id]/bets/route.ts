@@ -2,25 +2,16 @@ import { NextResponse, type NextRequest } from "next/server";
 import { FieldValue } from "firebase-admin/firestore";
 import { getAdminDb } from "@/lib/firebase-admin";
 import { AuthError, requireAuth } from "@/lib/auth";
-import { validateBet } from "@/lib/bet-validation";
+import { HttpError } from "@/lib/errors";
+import { validateBetCreate } from "@/lib/bet-validation";
 
-// POST /api/v1/markets/:id/bets — place a bet on an OPEN market.
-//
-// Implements design doc §3 API Descriptions:
-//   "Pre: market is OPEN, user is group member, balance >= amount.
-//    Post: atomic deduction + pool increment.
-//    Error: 400 if insufficient balance"
-//
-// All four writes (bets doc, transactions doc, users.balance debit, and the
-// market pool increment) happen inside one Firestore transaction so the
-// coin-conservation invariant from the design doc Data Model section is
-// preserved under concurrent writes.
+// POST /api/v1/markets/:id/bets — place a bet on an open market.
+// Atomically deducts from user balance, increments the chosen pool, and
+// writes Bet + Transaction docs.
 
-export async function POST(
-  req: NextRequest,
-  ctx: { params: Promise<{ id: string }> },
-) {
-  // 1) Authn — reject unauthenticated requests with 401 (Security QAS).
+export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  const { id: marketId } = await params;
+
   let uid: string;
   try {
     ({ uid } = await requireAuth(req));
@@ -31,13 +22,6 @@ export async function POST(
     return NextResponse.json({ error: "Authentication failed" }, { status: 401 });
   }
 
-  // 2) Extract market ID from the route params (App Router async params).
-  const { id: marketId } = await ctx.params;
-  if (!marketId) {
-    return NextResponse.json({ error: "Market ID is required" }, { status: 400 });
-  }
-
-  // 3) Parse + validate body shape (pure function, fully unit-tested).
   let body: unknown;
   try {
     body = await req.json();
@@ -45,63 +29,67 @@ export async function POST(
     return NextResponse.json({ error: "Body must be valid JSON" }, { status: 400 });
   }
 
-  const validation = validateBet(body);
+  const validation = validateBetCreate(body);
   if (!validation.ok) {
     return NextResponse.json(
       { error: "Validation failed", details: validation.errors },
       { status: 400 },
     );
   }
-  const { amount, outcome } = validation.value;
 
-  // 4) Atomic transaction — all reads first, then all writes.
-  // Throws on any precondition failure; we map to HTTP status below.
+  const { outcome, amount } = validation.value;
   const db = getAdminDb();
+
   try {
     const betId = await db.runTransaction(async (tx) => {
       const marketRef = db.collection("markets").doc(marketId);
       const userRef = db.collection("users").doc(uid);
 
-      // Read the market first to discover its groupId; membership ref depends
-      // on it. All reads must precede any writes inside a Firestore transaction.
-      const marketSnap = await tx.get(marketRef);
+      const [marketSnap, userSnap] = await Promise.all([tx.get(marketRef), tx.get(userRef)]);
+
       if (!marketSnap.exists) {
         throw new HttpError(404, "Market not found");
       }
+      if (!userSnap.exists) {
+        throw new HttpError(404, "User profile not found");
+      }
 
       const market = marketSnap.data()!;
-      const groupId = market.groupId as string;
+      const balanceField = userSnap.data()?.balance;
+      // Defense-in-depth: a missing balance field would otherwise default to 0,
+      // letting any bet < 0 silently succeed against a corrupt user doc.
+      // Firestore rules prevent client writes to users.balance — this guard
+      // catches the case where the doc was created without the field.
+      if (typeof balanceField !== "number") {
+        throw new HttpError(500, "User profile is missing balance field");
+      }
+      const balance = balanceField;
 
+      // Group-membership check. Same pattern as the vote route — any bet on a
+      // market in a group the user is not in returns 403.
       const memberRef = db
         .collection("groups")
-        .doc(groupId)
+        .doc(market.groupId)
         .collection("members")
         .doc(uid);
-
-      const [memberSnap, userSnap] = await Promise.all([
-        tx.get(memberRef),
-        tx.get(userRef),
-      ]);
-
-      // Group membership gate per design doc Data Model: coin operations require
-      // the user be a member of the market's group. Mirrors POST /api/v1/markets.
+      const memberSnap = await tx.get(memberRef);
       if (!memberSnap.exists) {
-        throw new HttpError(403, "User is not a member of this market's group");
+        throw new HttpError(403, "User is not a member of this group");
       }
 
-      // Market state gate: only OPEN markets accept bets. 409 because the
-      // resource's current state prevents the operation.
       if (market.status !== "OPEN") {
-        throw new HttpError(409, "Market is not open for bets");
+        throw new HttpError(400, "Market is not open for betting");
       }
 
-      // Balance precondition.
-      const balance = (userSnap.data()?.balance as number) ?? 0;
+      const deadlineMs = market.deadline.toMillis ? market.deadline.toMillis() : market.deadline.seconds * 1000;
+      if (deadlineMs < Date.now()) {
+        throw new HttpError(400, "Market deadline has passed");
+      }
+
       if (balance < amount) {
         throw new HttpError(400, "Insufficient balance");
       }
 
-      // All reads done — now writes.
       const betRef = db.collection("bets").doc();
       const txRef = db.collection("transactions").doc();
 
@@ -109,7 +97,6 @@ export async function POST(
       tx.update(marketRef, {
         [outcome ? "yesPool" : "noPool"]: FieldValue.increment(amount),
       });
-
       tx.set(betRef, {
         marketId,
         userId: uid,
@@ -117,7 +104,6 @@ export async function POST(
         amount,
         placed_at: FieldValue.serverTimestamp(),
       });
-
       tx.set(txRef, {
         userId: uid,
         marketId,
@@ -134,19 +120,8 @@ export async function POST(
     if (err instanceof HttpError) {
       return NextResponse.json({ error: err.message }, { status: err.status });
     }
-    // Surface unexpected errors with a server log; never leak internals to client.
-    console.error("POST /api/v1/markets/[id]/bets failed:", err);
+    console.error("POST /api/v1/markets/:id/bets failed:", err);
     return NextResponse.json({ error: "Internal server error" }, { status: 500 });
   }
 }
 
-// Local error class so transaction logic can short-circuit with a status code
-// rather than wrapping every check in a separate Promise rejection.
-class HttpError extends Error {
-  constructor(
-    public status: number,
-    message: string,
-  ) {
-    super(message);
-  }
-}

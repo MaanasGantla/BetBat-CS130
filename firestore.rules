@@ -54,15 +54,24 @@ service cloud.firestore {
       allow write: if false;
     }
 
-    // bets/{betId} — readable by signed-in users; all writes server-side
+    // bets/{betId} — readable by group members of the bet's market; all writes server-side.
+    // Tightened from "any signed-in user" — bets disclose which side a user
+    // backed, so they should only be visible to group members.
     match /bets/{betId} {
-      allow read: if isSignedIn();
+      allow read: if isSignedIn() &&
+        isGroupMember(
+          get(/databases/$(database)/documents/markets/$(resource.data.marketId)).data.groupId
+        );
       allow write: if false;
     }
 
-    // votes/{voteId} — readable by signed-in users; all writes server-side
+    // votes/{voteId} — readable by group members of the vote's market; all writes server-side.
+    // Tightened from "any signed-in user" — votes are member-only signal.
     match /votes/{voteId} {
-      allow read: if isSignedIn();
+      allow read: if isSignedIn() &&
+        isGroupMember(
+          get(/databases/$(database)/documents/markets/$(resource.data.marketId)).data.groupId
+        );
       allow write: if false;
     }
 

@@ -296,3 +296,6 @@ describe("splitOpeningStake — interpretation A (outcome omitted, scaffolding)"
     expect(splitOpeningStake(1)).toEqual({ yesPool: 0, noPool: 1 });
   });
 });
+
+// Tests for calculatePayout moved to resolution.test.ts (the function now
+// lives in lib/resolution.ts alongside supermajorityThreshold).

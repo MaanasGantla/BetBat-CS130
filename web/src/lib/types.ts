@@ -27,6 +27,9 @@ export interface GroupMember {
   userId: string;
   role: UserRole;
   joined_at: Timestamp;
+  // Rank as of the previous weekly snapshot. Written by a future cron job
+  // (Arnav's leaderboard-delta-arrows extra). Undefined on first creation.
+  weekly_rank?: number;
 }
 
 // invites/{code}
@@ -44,6 +47,12 @@ export interface Market {
   loseCondition: string;
   status: MarketStatus;
   deadline: Timestamp;
+  // set when transitioning to VOTING
+  votingStartedAt?: Timestamp;
+  voteYesCount?: number;
+  voteNoCount?: number;
+  // set when RESOLVED
+  resolvedOutcome?: boolean;
   yesPool: number;
   noPool: number;
   created_at: Timestamp;

@@ -138,3 +138,4 @@ export function splitOpeningStake(
   const yesPool = Math.floor(stake / 2);
   return { yesPool, noPool: stake - yesPool };
 }
+
