@@ -5,15 +5,16 @@ import { usePathname, useParams } from "next/navigation";
 
 function Tab({ href, label }: { href: string; label: string }) {
   const pathname = usePathname();
-  // We consider it active if the pathname starts with href, EXCEPT for /app which is an exact match
   const active = href === "/app" ? pathname === href : pathname.startsWith(href);
 
   return (
     <Link
       href={href}
       className={[
-        "rounded-lg px-3 py-2 text-sm font-semibold",
-        active ? "bg-zinc-900 text-white" : "text-zinc-800 hover:bg-zinc-100",
+        "border-b-2 pb-3 pt-1 text-sm font-semibold transition-colors",
+        active
+          ? "border-violet-600 text-violet-400"
+          : "border-transparent text-zinc-500 hover:text-zinc-100",
       ].join(" ")}
     >
       {label}
@@ -25,7 +26,7 @@ export function AppNav() {
   const params = useParams<{ id?: string }>();
 
   return (
-    <nav className="flex flex-wrap gap-2">
+    <nav className="flex flex-wrap gap-6">
       <Tab href="/app" label="Groups" />
       {params?.id && (
         <Tab href={`/app/groups/${params.id}/stats`} label="Stats" />
