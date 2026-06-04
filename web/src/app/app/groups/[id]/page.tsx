@@ -25,8 +25,6 @@ function oddsLabel(pool: number, total: number): string {
   return Math.round((pool / total) * 100) + "%";
 }
 
-// Live countdown to a Firestore Timestamp. Re-renders every second.
-// Returns the human label and a flag indicating whether the deadline has passed.
 function useCountdown(deadline: Timestamp): { label: string; past: boolean } {
   const [now, setNow] = useState(() => Date.now());
 
@@ -185,8 +183,8 @@ function MarketCard({ market, currentUserId, groupMemberCount, onBet }: MarketCa
 
   async function handleVote(outcome: boolean) {
     setVoting(true);
-    setOptimisticVote(outcome); // Instantly update the UI
-    setIsEditingVote(false); // Hide the buttons if we were editing
+    setOptimisticVote(outcome);
+    setIsEditingVote(false);
     try {
       const token = await auth.currentUser?.getIdToken();
       const res = await fetch(`/api/v1/markets/${market.id}/vote`, {
@@ -200,11 +198,11 @@ function MarketCard({ market, currentUserId, groupMemberCount, onBet }: MarketCa
       if (!res.ok) {
         const data = await res.json().catch(() => ({}));
         alert(`Server Error: ${data.error || res.statusText}`);
-        setOptimisticVote(null); // Revert on failure
+        setOptimisticVote(null);
       }
     } catch (e) {
       console.error("Failed to vote:", e);
-      setOptimisticVote(null); // Revert on network failure
+      setOptimisticVote(null);
     } finally {
       setVoting(false);
     }
@@ -212,9 +210,18 @@ function MarketCard({ market, currentUserId, groupMemberCount, onBet }: MarketCa
 
   const total = market.yesPool + market.noPool;
   const isCreator = currentUserId === market.creatorId;
+  const yesOdds = total > 0 ? Math.round((market.yesPool / total) * 100) : 50;
+  const noOdds = 100 - yesOdds;
+
+  const statusBadge = {
+    OPEN: deadlinePassed ? "bg-amber-900/40 text-amber-400" : "bg-emerald-900/40 text-emerald-400",
+    VOTING: "bg-violet-900/40 text-violet-400",
+    RESOLVED: "bg-zinc-800 text-zinc-400",
+    DISPUTED: "bg-red-900/40 text-red-400",
+  }[market.status] ?? "bg-zinc-800 text-zinc-400";
 
   return (
-    <div id={`market-${market.id}`} className="relative overflow-hidden rounded-xl border border-zinc-200 bg-white p-5">
+    <div id={`market-${market.id}`} className="relative overflow-hidden rounded-xl border border-zinc-800 bg-zinc-900 p-5">
       {showPayoutAnim && payoutAmount !== null && (
         <div className="absolute inset-0 z-10 flex items-center justify-center bg-emerald-500/90 backdrop-blur-sm animate-in fade-in zoom-in duration-500">
           <div className="text-center text-white">
@@ -223,94 +230,89 @@ function MarketCard({ market, currentUserId, groupMemberCount, onBet }: MarketCa
           </div>
         </div>
       )}
+
       <div className="mb-3 flex items-start justify-between gap-3">
         <div className="flex-1">
-          <div className="text-base font-bold">{market.question}</div>
+          <div className="text-base font-bold text-white">{market.question}</div>
           <div className="mt-1 text-xs text-zinc-500">
-            {deadlinePassed ? "Closed" : `Closes in ${countdownLabel}`}
+            {deadlinePassed ? "Voting available" : `Closes in ${countdownLabel}`}
           </div>
         </div>
-        <span
-          className={[
-            "shrink-0 rounded-full px-2 py-1 text-xs font-semibold",
-            market.status === "OPEN" && !deadlinePassed
-              ? "bg-emerald-100 text-emerald-800"
-              : "bg-amber-100 text-amber-800",
-          ].join(" ")}
-        >
+        <span className={["shrink-0 rounded-full px-2 py-1 text-xs font-semibold", statusBadge].join(" ")}>
           {market.status}
         </span>
       </div>
 
-      <div className="mb-4 grid grid-cols-2 gap-3">
-        <div className="rounded-lg border-2 border-emerald-500 bg-emerald-50 px-4 py-3 text-left">
-          <div className="text-xs font-semibold text-emerald-700">YES</div>
-          <div className="mt-0.5 text-lg font-extrabold text-emerald-900">
-            {oddsLabel(market.yesPool, total)}
+      {/* YES/NO pool rows */}
+      <div className="mb-4 flex flex-col gap-1.5">
+        <div
+          onClick={market.status === "OPEN" && !deadlinePassed && !isCreator ? () => onBet(true) : undefined}
+          className={["flex items-center gap-3 rounded-lg px-3 py-2.5",
+            market.status === "OPEN" && !deadlinePassed && !isCreator
+              ? "cursor-pointer hover:bg-zinc-800"
+              : ""].join(" ")}
+        >
+          <span className="w-8 text-xs font-extrabold text-emerald-400">YES</span>
+          <div className="flex-1">
+            <div className="h-1.5 overflow-hidden rounded-full bg-zinc-800">
+              <div className="h-full rounded-full bg-emerald-500 transition-all duration-500" style={{ width: `${yesOdds}%` }} />
+            </div>
           </div>
-          <div className="text-xs text-zinc-500">{market.yesPool} coins in pool</div>
+          <span className="w-10 text-right text-xs font-bold text-zinc-300">{yesOdds}%</span>
+          <span className="w-16 text-right text-xs text-zinc-500">{market.yesPool} coins</span>
         </div>
-        <div className="rounded-lg border-2 border-red-400 bg-red-50 px-4 py-3 text-left">
-          <div className="text-xs font-semibold text-red-700">NO</div>
-          <div className="mt-0.5 text-lg font-extrabold text-red-900">
-            {oddsLabel(market.noPool, total)}
+        <div
+          onClick={market.status === "OPEN" && !deadlinePassed && !isCreator ? () => onBet(false) : undefined}
+          className={["flex items-center gap-3 rounded-lg px-3 py-2.5",
+            market.status === "OPEN" && !deadlinePassed && !isCreator
+              ? "cursor-pointer hover:bg-zinc-800"
+              : ""].join(" ")}
+        >
+          <span className="w-8 text-xs font-extrabold text-rose-400">NO</span>
+          <div className="flex-1">
+            <div className="h-1.5 overflow-hidden rounded-full bg-zinc-800">
+              <div className="h-full rounded-full bg-rose-500 transition-all duration-500" style={{ width: `${noOdds}%` }} />
+            </div>
           </div>
-          <div className="text-xs text-zinc-500">{market.noPool} coins in pool</div>
+          <span className="w-10 text-right text-xs font-bold text-zinc-300">{noOdds}%</span>
+          <span className="w-16 text-right text-xs text-zinc-500">{market.noPool} coins</span>
         </div>
       </div>
 
-      {/* Action row depending on market status */}
-      {market.status === "OPEN" ? (
-        deadlinePassed ? (
-          <div className="mt-4">
-            <button
-              onClick={handleTriggerVote}
-              disabled={triggering}
-              className="w-full rounded-lg bg-indigo-600 py-3 text-sm font-extrabold text-white hover:bg-indigo-700 disabled:opacity-50"
-            >
-              {triggering ? "Triggering..." : "Trigger Vote"}
-            </button>
-          </div>
-        ) : (
-          <>
-            {isCreator && (
-              <div className="mb-2 text-center text-xs font-semibold uppercase tracking-wide text-zinc-400">
-                Your market
-              </div>
-            )}
-            <div className="grid grid-cols-2 gap-2">
-              <button
-                onClick={() => onBet(true)}
-                className="rounded-lg border border-emerald-500 bg-white px-3 py-2 text-sm font-bold text-emerald-700 hover:bg-emerald-50"
-              >
-                Bet YES
-              </button>
-              <button
-                onClick={() => onBet(false)}
-                className="rounded-lg border border-red-400 bg-white px-3 py-2 text-sm font-bold text-red-600 hover:bg-red-50"
-              >
-                Bet NO
-              </button>
-            </div>
-          </>
-        )
-      ) : market.status === "VOTING" ? (
-        <div className="mt-4 rounded-xl border-2 border-indigo-100 bg-indigo-50 p-4">
+      {isCreator && market.status === "OPEN" && !deadlinePassed && (
+        <div className="mb-3 text-center text-xs font-semibold uppercase tracking-wide text-zinc-500">
+          Your market
+        </div>
+      )}
+
+      {/* Action states */}
+      {market.status === "OPEN" && deadlinePassed && (
+        <button
+          onClick={handleTriggerVote}
+          disabled={triggering}
+          className="w-full rounded-xl bg-violet-600 py-2.5 text-sm font-extrabold text-white hover:bg-violet-500 disabled:opacity-50"
+        >
+          {triggering ? "Triggering…" : "Trigger Vote"}
+        </button>
+      )}
+
+      {market.status === "VOTING" && (
+        <div className="mt-2 rounded-xl border border-violet-900/50 bg-violet-950/40 p-4">
           <div className="mb-3 text-center">
-            <h3 className="font-extrabold text-indigo-900">Vote on Outcome</h3>
-            <p className="mt-1 text-xs text-indigo-700">
+            <h3 className="font-extrabold text-violet-300">Vote on Outcome</h3>
+            <p className="mt-1 text-xs text-zinc-400">
               Resolve to YES: {market.winCondition}
             </p>
           </div>
 
           <div className="mb-4">
-            <div className="mb-1 flex justify-between text-xs font-bold text-indigo-800">
+            <div className="mb-1 flex justify-between text-xs font-bold text-zinc-400">
               <span>{votes.length} votes</span>
               <span>{Math.ceil(groupMemberCount * (2 / 3))} needed</span>
             </div>
-            <div className="h-2 w-full overflow-hidden rounded-full bg-indigo-200">
+            <div className="h-2 w-full overflow-hidden rounded-full bg-zinc-800">
               <div
-                className="h-full bg-indigo-600 transition-all duration-500"
+                className="h-full bg-violet-500 transition-all duration-500"
                 style={{ width: `${Math.min(100, (votes.length / Math.ceil(groupMemberCount * (2 / 3))) * 100)}%` }}
               />
             </div>
@@ -321,21 +323,21 @@ function MarketCard({ market, currentUserId, groupMemberCount, onBet }: MarketCa
               <button
                 onClick={() => handleVote(true)}
                 disabled={voting}
-                className="rounded-lg bg-emerald-600 py-2 text-sm font-extrabold text-white hover:bg-emerald-700 disabled:opacity-50"
+                className="rounded-xl bg-emerald-600 py-2 text-sm font-extrabold text-white hover:bg-emerald-500 disabled:opacity-50"
               >
                 Agree (YES)
               </button>
               <button
                 onClick={() => handleVote(false)}
                 disabled={voting}
-                className="rounded-lg bg-red-600 py-2 text-sm font-extrabold text-white hover:bg-red-700 disabled:opacity-50"
+                className="rounded-xl bg-rose-600 py-2 text-sm font-extrabold text-white hover:bg-rose-500 disabled:opacity-50"
               >
                 Disagree (NO)
               </button>
               {isEditingVote && (userVote || optimisticVote !== null) && (
                 <button
                   onClick={() => setIsEditingVote(false)}
-                  className="col-span-2 mt-2 text-xs font-semibold text-indigo-600 hover:text-indigo-800"
+                  className="col-span-2 mt-2 text-xs font-semibold text-zinc-400 hover:text-zinc-200"
                 >
                   Cancel editing
                 </button>
@@ -343,39 +345,43 @@ function MarketCard({ market, currentUserId, groupMemberCount, onBet }: MarketCa
             </div>
           ) : (
             <div className="text-center">
-              <div className="text-sm font-bold text-indigo-800">
+              <div className="text-sm font-bold text-zinc-200">
                 You voted {(userVote ? userVote.outcome : optimisticVote) ? "YES" : "NO"}. Waiting for others…
               </div>
               <button
                 onClick={() => setIsEditingVote(true)}
-                className="mt-2 text-xs font-semibold text-indigo-600 underline hover:text-indigo-800"
+                className="mt-2 text-xs font-semibold text-violet-400 underline hover:text-violet-300"
               >
                 Change vote
               </button>
             </div>
           )}
         </div>
-      ) : market.status === "RESOLVED" ? (
-        <div className="mt-4 text-center">
-          <div className="inline-block rounded-full bg-emerald-100 px-4 py-2 font-bold text-emerald-800">
-            Market Resolved
+      )}
+
+      {market.status === "RESOLVED" && (
+        <div className="mt-2 text-center">
+          <div className="inline-block rounded-full bg-emerald-900/40 px-4 py-2 font-bold text-emerald-400">
+            ✓ Market Resolved
           </div>
           {payoutAmount !== null && (
-            <div className="mt-2 text-sm font-bold text-emerald-600">
+            <div className="mt-2 text-sm font-bold text-emerald-400">
               You won {payoutAmount} coins!
             </div>
           )}
         </div>
-      ) : market.status === "DISPUTED" ? (
-        <div className="mt-4 rounded-lg bg-red-100 p-3 text-center">
-          <div className="font-bold text-red-800">Market disputed — stakes refunded</div>
+      )}
+
+      {market.status === "DISPUTED" && (
+        <div className="mt-2 rounded-xl border border-red-900/50 bg-red-950/40 p-3 text-center">
+          <div className="font-bold text-red-400">Market disputed — stakes refunded</div>
           {refundAmount !== null && (
-            <div className="mt-1 text-xs font-semibold text-red-600">
+            <div className="mt-1 text-xs font-semibold text-red-500">
               Refunded: {refundAmount} coins
             </div>
           )}
         </div>
-      ) : null}
+      )}
     </div>
   );
 }
@@ -388,26 +394,18 @@ export default function GroupFeedPage() {
   const [marketsLoading, setMarketsLoading] = useState(true);
   const [showInvite, setShowInvite] = useState(false);
   const [copied, setCopied] = useState(false);
-  const [betModal, setBetModal] = useState<{ market: MarketWithId; outcome: boolean } | null>(
-    null,
-  );
+  const [betModal, setBetModal] = useState<{ market: MarketWithId; outcome: boolean } | null>(null);
+  const [voteBannerDismissed, setVoteBannerDismissed] = useState(false);
 
-  // Load group metadata once.
   useEffect(() => {
     let cancelled = false;
     getDoc(doc(db, "groups", id)).then((snap) => {
       if (cancelled) return;
-      if (snap.exists()) {
-        setGroup({ id: snap.id, ...snap.data() } as Group & { id: string });
-      }
+      if (snap.exists()) setGroup({ id: snap.id, ...snap.data() } as Group & { id: string });
     });
-    return () => {
-      cancelled = true;
-    };
+    return () => { cancelled = true; };
   }, [id]);
 
-  // Live subscription to this group's markets, newest first.
-  // Per design doc §3 / #11 AC: "appears in the group feed for all members within 2 seconds".
   useEffect(() => {
     const q = query(
       collection(db, "markets"),
@@ -423,6 +421,8 @@ export default function GroupFeedPage() {
   }, [id]);
 
   const inviteLink = group ? `${window.location.origin}/join/${group.inviteCode}` : null;
+  const votingMarkets = markets.filter((m) => m.status === "VOTING");
+  const showVoteBanner = votingMarkets.length > 0 && !voteBannerDismissed;
 
   async function handleCopy() {
     if (!inviteLink) return;
@@ -433,16 +433,30 @@ export default function GroupFeedPage() {
 
   return (
     <div className="relative">
+      {showVoteBanner && (
+        <div className="mb-4 flex items-center justify-between gap-3 rounded-xl border border-amber-800 bg-amber-950/60 px-4 py-3">
+          <div className="text-sm font-semibold text-amber-300">
+            🗳 {votingMarkets.length} {votingMarkets.length === 1 ? "market is" : "markets are"} waiting for your vote!
+          </div>
+          <button
+            onClick={() => setVoteBannerDismissed(true)}
+            className="text-xs text-amber-500 hover:text-amber-300"
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
+
       <div className="mb-5 flex items-start justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-extrabold">{group?.name ?? "Loading…"}</h1>
+          <h1 className="text-2xl font-extrabold text-white">{group?.name ?? "Loading…"}</h1>
           <p className="mt-1 text-sm text-zinc-500">
             {markets.length} {markets.length === 1 ? "market" : "markets"}
           </p>
         </div>
         <button
           onClick={() => setShowInvite(true)}
-          className="shrink-0 rounded-lg border border-zinc-300 bg-white px-3 py-1.5 text-sm font-semibold hover:bg-zinc-50"
+          className="shrink-0 rounded-lg border border-zinc-700 bg-zinc-800 px-3 py-1.5 text-sm font-semibold text-zinc-300 hover:bg-zinc-700 hover:text-white"
         >
           Invite
         </button>
@@ -450,14 +464,12 @@ export default function GroupFeedPage() {
 
       {marketsLoading ? (
         <div className="flex justify-center py-12">
-          <div className="h-6 w-6 animate-spin rounded-full border-4 border-zinc-200 border-t-zinc-900" />
+          <div className="h-6 w-6 animate-spin rounded-full border-4 border-zinc-700 border-t-violet-500" />
         </div>
       ) : markets.length === 0 ? (
-        <div className="rounded-xl border border-dashed border-zinc-300 bg-white p-10 text-center">
-          <p className="font-semibold text-zinc-700">No markets yet</p>
-          <p className="mt-1 text-sm text-zinc-500">
-            Tap &quot;+ New Bet&quot; to create the first one.
-          </p>
+        <div className="rounded-xl border border-dashed border-zinc-700 bg-zinc-900 p-10 text-center">
+          <p className="font-semibold text-zinc-300">No markets yet</p>
+          <p className="mt-1 text-sm text-zinc-500">Tap &quot;+ New Bet&quot; to create the first one.</p>
         </div>
       ) : (
         <div className="flex flex-col gap-4">
@@ -482,7 +494,7 @@ export default function GroupFeedPage() {
 
       <Link
         href={`/app/groups/${id}/new`}
-        className="fixed bottom-6 right-6 rounded-full bg-zinc-900 px-5 py-3 text-sm font-extrabold text-white shadow-lg"
+        className="fixed bottom-6 right-6 flex items-center gap-2 rounded-full bg-violet-600 px-5 py-3 text-sm font-extrabold text-white shadow-lg shadow-violet-900/40 hover:bg-violet-500"
         aria-label="New Bet"
       >
         + New Bet
@@ -498,31 +510,27 @@ export default function GroupFeedPage() {
 
       {showInvite && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
-          onClick={(e) => {
-            if (e.target === e.currentTarget) setShowInvite(false);
-          }}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4"
+          onClick={(e) => { if (e.target === e.currentTarget) setShowInvite(false); }}
         >
-          <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl">
-            <h2 className="text-lg font-extrabold">Invite to {group?.name}</h2>
-            <p className="mt-1 text-sm text-zinc-500">
-              Share this link — anyone with it can join.
-            </p>
-            <div className="mt-4 flex items-center gap-2 rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-2">
-              <span className="flex-1 truncate font-mono text-sm">
+          <div className="w-full max-w-md rounded-2xl border border-zinc-800 bg-zinc-900 p-6 shadow-xl">
+            <h2 className="text-lg font-extrabold text-white">Invite to {group?.name}</h2>
+            <p className="mt-1 text-sm text-zinc-400">Share this link — anyone with it can join.</p>
+            <div className="mt-4 flex items-center gap-2 rounded-xl border border-zinc-700 bg-zinc-800 px-3 py-2.5">
+              <span className="flex-1 truncate font-mono text-sm text-zinc-300">
                 {inviteLink ?? "Loading…"}
               </span>
               <button
                 onClick={handleCopy}
                 disabled={!inviteLink}
-                className="shrink-0 rounded-md bg-zinc-900 px-2 py-1 text-xs font-semibold text-white disabled:opacity-40"
+                className="shrink-0 rounded-lg bg-violet-600 px-3 py-1 text-xs font-semibold text-white hover:bg-violet-500 disabled:opacity-40"
               >
                 {copied ? "Copied!" : "Copy"}
               </button>
             </div>
             <button
               onClick={() => setShowInvite(false)}
-              className="mt-4 w-full rounded-lg bg-zinc-100 py-2 text-sm font-semibold hover:bg-zinc-200"
+              className="mt-4 w-full rounded-xl bg-zinc-800 py-2.5 text-sm font-semibold text-zinc-200 hover:bg-zinc-700"
             >
               Close
             </button>

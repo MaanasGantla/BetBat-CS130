@@ -14,7 +14,11 @@ service cloud.firestore {
     // users/{userId}
     match /users/{userId} {
       allow read: if isSignedIn() && request.auth.uid == userId;
-      allow create: if isSignedIn() && request.auth.uid == userId;
+      // Pins the initial balance at 1000 and limits the field set on create.
+      allow create: if isSignedIn()
+        && request.auth.uid == userId
+        && request.resource.data.balance == 1000
+        && request.resource.data.keys().hasOnly(['username', 'avatarUrl', 'balance', 'groupIds', 'created_at']);
       // Allow updating any field except balance and created_at (server-only)
       allow update: if isSignedIn()
         && request.auth.uid == userId
@@ -50,15 +54,24 @@ service cloud.firestore {
       allow write: if false;
     }
 
-    // bets/{betId} — readable by group members only; all writes server-side
+    // bets/{betId} — readable by group members of the bet's market; all writes server-side.
+    // Tightened from "any signed-in user" — bets disclose which side a user
+    // backed, so they should only be visible to group members.
     match /bets/{betId} {
-      allow read: if isSignedIn() && isGroupMember(resource.data.groupId);
+      allow read: if isSignedIn() &&
+        isGroupMember(
+          get(/databases/$(database)/documents/markets/$(resource.data.marketId)).data.groupId
+        );
       allow write: if false;
     }
 
-    // votes/{voteId} — readable by group members only; all writes server-side
+    // votes/{voteId} — readable by group members of the vote's market; all writes server-side.
+    // Tightened from "any signed-in user" — votes are member-only signal.
     match /votes/{voteId} {
-      allow read: if isSignedIn() && isGroupMember(resource.data.groupId);
+      allow read: if isSignedIn() &&
+        isGroupMember(
+          get(/databases/$(database)/documents/markets/$(resource.data.marketId)).data.groupId
+        );
       allow write: if false;
     }
 
@@ -71,6 +84,14 @@ service cloud.firestore {
     match /transactions/{txId} {
       allow read: if isSignedIn() && resource.data.userId == request.auth.uid;
       allow write: if false;
+    }
+
+    // structuredBets/{hash} — AI structuring response cache. Server-side
+    // only (Admin SDK writes from POST /api/v1/bets/structure). Client
+    // reads/writes denied for defense-in-depth: the cache values include
+    // the user's original bet framing and should never be enumerable.
+    match /structuredBets/{hash} {
+      allow read, write: if false;
     }
   }
 }

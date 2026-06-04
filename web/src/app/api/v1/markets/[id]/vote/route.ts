@@ -2,8 +2,10 @@ import { NextResponse, type NextRequest } from "next/server";
 import { FieldValue } from "firebase-admin/firestore";
 import { getAdminDb } from "@/lib/firebase-admin";
 import { AuthError, requireAuth } from "@/lib/auth";
+import { HttpError } from "@/lib/errors";
 import type { Market, Group, Bet } from "@/lib/types";
-import { calculatePayout } from "@/lib/market-validation";
+import { calculatePayout, supermajorityThreshold } from "@/lib/resolution";
+import { validateVote } from "@/lib/vote-validation";
 
 export async function POST(
   req: NextRequest,
@@ -19,15 +21,21 @@ export async function POST(
     return NextResponse.json({ error: "Authentication failed" }, { status: 401 });
   }
 
-  let body: { outcome: boolean };
+  let parsed: unknown;
   try {
-    body = await req.json();
-    if (typeof body.outcome !== "boolean") {
-      throw new Error();
-    }
+    parsed = await req.json();
   } catch {
-    return NextResponse.json({ error: "Invalid body, expected { outcome: boolean }" }, { status: 400 });
+    return NextResponse.json({ error: "Body must be valid JSON" }, { status: 400 });
   }
+
+  const validation = validateVote(parsed);
+  if (!validation.ok) {
+    return NextResponse.json(
+      { error: "Validation failed", details: validation.errors },
+      { status: 400 },
+    );
+  }
+  const { outcome } = validation.value;
 
   const marketId = (await params).id;
   const db = getAdminDb();
@@ -35,8 +43,6 @@ export async function POST(
   try {
     await db.runTransaction(async (tx) => {
       const marketRef = db.collection("markets").doc(marketId);
-      const groupRef = db.collection("groups"); // Will attach id below
-      const memberRef = db.collection("groups"); // Will attach id/members/uid below
       const voteRef = db.collection("votes").doc(`${marketId}_${uid}`);
 
       const [marketSnap, voteSnap] = await Promise.all([
@@ -54,7 +60,7 @@ export async function POST(
         throw new HttpError(409, "User has already voted on this market");
       }
 
-      const specificGroupRef = groupRef.doc(market.groupId);
+      const specificGroupRef = db.collection("groups").doc(market.groupId);
       const specificMemberRef = specificGroupRef.collection("members").doc(uid);
 
       const [groupSnap, memberSnap] = await Promise.all([
@@ -67,10 +73,12 @@ export async function POST(
 
       const group = groupSnap.data() as Group;
 
-      const newYesCount = (market.voteYesCount || 0) + (body.outcome ? 1 : 0);
-      const newNoCount = (market.voteNoCount || 0) + (!body.outcome ? 1 : 0);
+      const newYesCount = (market.voteYesCount || 0) + (outcome ? 1 : 0);
+      const newNoCount = (market.voteNoCount || 0) + (!outcome ? 1 : 0);
 
-      const threshold = Math.ceil((group.memberCount || 1) * (2 / 3));
+      // Supermajority threshold = ceil((2/3) * memberCount). The helper in
+      // resolution.ts is the tested source of truth — don't reinline.
+      const threshold = supermajorityThreshold(group.memberCount || 1);
       let resolvedOutcome: boolean | null = null;
 
       if (newYesCount >= threshold) resolvedOutcome = true;
@@ -86,7 +94,7 @@ export async function POST(
         marketId,
         groupId: market.groupId,
         userId: uid,
-        outcome: body.outcome,
+        outcome: outcome,
         created_at: FieldValue.serverTimestamp(),
       });
 
@@ -157,8 +165,3 @@ export async function POST(
   }
 }
 
-class HttpError extends Error {
-  constructor(public status: number, message: string) {
-    super(message);
-  }
-}

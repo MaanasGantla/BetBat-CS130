@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { FieldValue } from "firebase-admin/firestore";
 import { getAdminDb } from "@/lib/firebase-admin";
 import { AuthError, requireAuth } from "@/lib/auth";
+import { HttpError } from "@/lib/errors";
 import { validateBetCreate } from "@/lib/bet-validation";
 import { checkRateLimit } from "@/lib/rate-limit";
 
@@ -63,7 +64,27 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       }
 
       const market = marketSnap.data()!;
-      const balance = (userSnap.data()?.balance as number) ?? 0;
+      const balanceField = userSnap.data()?.balance;
+      // Defense-in-depth: a missing balance field would otherwise default to 0,
+      // letting any bet < 0 silently succeed against a corrupt user doc.
+      // Firestore rules prevent client writes to users.balance — this guard
+      // catches the case where the doc was created without the field.
+      if (typeof balanceField !== "number") {
+        throw new HttpError(500, "User profile is missing balance field");
+      }
+      const balance = balanceField;
+
+      // Group-membership check. Same pattern as the vote route — any bet on a
+      // market in a group the user is not in returns 403.
+      const memberRef = db
+        .collection("groups")
+        .doc(market.groupId)
+        .collection("members")
+        .doc(uid);
+      const memberSnap = await tx.get(memberRef);
+      if (!memberSnap.exists) {
+        throw new HttpError(403, "User is not a member of this group");
+      }
 
       const memberRef = db.collection("groups").doc(market.groupId).collection("members").doc(uid);
       const memberSnap = await tx.get(memberRef);
@@ -120,11 +141,3 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   }
 }
 
-class HttpError extends Error {
-  constructor(
-    public status: number,
-    message: string,
-  ) {
-    super(message);
-  }
-}

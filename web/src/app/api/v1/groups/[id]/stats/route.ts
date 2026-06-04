@@ -10,7 +10,7 @@ export interface UserStats {
   lifetimeEarnings: number;
   totalWon: number;
   totalLost: number;
-  winRate: number; 
+  roi: number; // Return on investment = totalWon / totalLost * 100. Can exceed 100%.
   accuracy: number; 
   currentStreak: number;
   marketsParticipated: number;
@@ -66,7 +66,7 @@ export async function GET(
       lifetimeEarnings: 0,
       totalWon: 0,
       totalLost: 0,
-      winRate: 0,
+      roi: 0,
       accuracy: 0,
       currentStreak: 0,
       marketsParticipated: 0,
@@ -149,7 +149,7 @@ export async function GET(
 
       // Net profit
       stat.lifetimeEarnings = stat.totalWon - stat.totalLost;
-      stat.winRate = stat.totalLost > 0 ? Math.round((stat.totalWon / stat.totalLost) * 100) : 0;
+      stat.roi = stat.totalLost > 0 ? Math.round((stat.totalWon / stat.totalLost) * 100) : 0;
       stat.accuracy = totalResolvedBets > 0 ? Math.round((correctBets / totalResolvedBets) * 100) : 0;
 
       let streak = 0;
@@ -174,7 +174,7 @@ export async function GET(
 
   for (let i = 0; i < statsArray.length; i++) {
     const memberDoc = members.find(m => m.id === statsArray[i].userId);
-    const weeklyRank = (memberDoc as any)?.weekly_rank as number | undefined;
+    const weeklyRank = (memberDoc as { weekly_rank?: number } | undefined)?.weekly_rank;
     
     if (weeklyRank === undefined || weeklyRank === i) {
       statsArray[i].rankDelta = "SAME";

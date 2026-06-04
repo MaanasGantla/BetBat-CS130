@@ -7,6 +7,33 @@ import {
   type Firestore,
 } from "firebase/firestore";
 
+// Fail loud at module load if any required Firebase env var is missing.
+// Without this, missing vars surface as opaque auth/invalid-api-key errors
+// during the first Firebase call. Better to crash early with a clear list.
+const REQUIRED_FIREBASE_ENV = [
+  "NEXT_PUBLIC_FIREBASE_API_KEY",
+  "NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN",
+  "NEXT_PUBLIC_FIREBASE_PROJECT_ID",
+  "NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET",
+  "NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID",
+  "NEXT_PUBLIC_FIREBASE_APP_ID",
+] as const;
+
+const missingFirebaseEnv = [
+  !process.env.NEXT_PUBLIC_FIREBASE_API_KEY && "NEXT_PUBLIC_FIREBASE_API_KEY",
+  !process.env.NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN && "NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN",
+  !process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID && "NEXT_PUBLIC_FIREBASE_PROJECT_ID",
+  !process.env.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET && "NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET",
+  !process.env.NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID && "NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID",
+  !process.env.NEXT_PUBLIC_FIREBASE_APP_ID && "NEXT_PUBLIC_FIREBASE_APP_ID",
+].filter(Boolean) as string[];
+if (missingFirebaseEnv.length > 0) {
+  throw new Error(
+    `Firebase client config missing required env vars: ${missingFirebaseEnv.join(", ")}. ` +
+      `See web/.env.example for the full list.`,
+  );
+}
+
 const firebaseConfig = {
   apiKey: process.env.NEXT_PUBLIC_FIREBASE_API_KEY,
   authDomain: process.env.NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN,

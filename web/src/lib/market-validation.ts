@@ -20,6 +20,17 @@
 const MAX_TEXT_LENGTH = 280;
 const MAX_OPENING_STAKE = 100_000;
 
+// Minimum future-distance for market deadlines in production.
+// Demo / dev environments can opt out via ALLOW_SHORT_DEADLINES=true at the
+// route layer (see /api/v1/markets/route.ts).
+export const MIN_DEADLINE_FUTURE_MS = 60 * 60 * 1000; // 1 hour
+
+export type MarketValidateOptions = {
+  // When true, the MIN_DEADLINE_FUTURE_MS gate is skipped — any future-dated
+  // deadline is accepted. Used in demo seed scripts and rehearsals.
+  allowShortDeadlines?: boolean;
+};
+
 export type MarketCreateInput = {
   groupId: string;
   question: string;
@@ -36,7 +47,10 @@ export type ValidationResult =
   | { ok: true; value: MarketCreateInput & { deadlineDate: Date } }
   | { ok: false; errors: ValidationError[] };
 
-export function validateMarketCreate(body: unknown): ValidationResult {
+export function validateMarketCreate(
+  body: unknown,
+  options: MarketValidateOptions = {},
+): ValidationResult {
   if (typeof body !== "object" || body === null) {
     return {
       ok: false,
@@ -72,10 +86,19 @@ export function validateMarketCreate(body: unknown): ValidationResult {
     });
   } else {
     const parsed = new Date(b.deadline);
+    const now = Date.now();
     if (Number.isNaN(parsed.getTime())) {
       errors.push({ field: "deadline", message: "deadline must be a valid ISO date string" });
-    } else if (parsed.getTime() <= Date.now()) {
+    } else if (parsed.getTime() <= now) {
       errors.push({ field: "deadline", message: "deadline must be in the future" });
+    } else if (
+      !options.allowShortDeadlines &&
+      parsed.getTime() - now < MIN_DEADLINE_FUTURE_MS
+    ) {
+      errors.push({
+        field: "deadline",
+        message: `deadline must be at least ${MIN_DEADLINE_FUTURE_MS / 60_000} minutes in the future`,
+      });
     } else {
       deadlineDate = parsed;
     }
@@ -139,9 +162,3 @@ export function splitOpeningStake(
   return { yesPool, noPool: stake - yesPool };
 }
 
-// Calculates the parimutuel payout for a winning bet.
-// Uses Math.floor to prevent floating point precision from creating fractional coins.
-export function calculatePayout(stake: number, winningPool: number, totalPool: number): number {
-  if (winningPool <= 0) return stake;
-  return Math.floor((stake / winningPool) * totalPool);
-}

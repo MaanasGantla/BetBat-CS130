@@ -4,14 +4,17 @@ import { getAdminDb } from "@/lib/firebase-admin";
 import type { Market, Bet } from "@/lib/types";
 
 export async function GET(req: NextRequest) {
-  // Simple check to prevent public abuse if deployed.
-  // In dev/emulator, CRON_SECRET is not set, so it's allowed.
-  const authHeader = req.headers.get("authorization");
-  if (
-    process.env.CRON_SECRET &&
-    authHeader !== `Bearer ${process.env.CRON_SECRET}`
-  ) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  // Fail closed in non-emulator environments. If CRON_SECRET is unset on a
+  // live deployment, the endpoint refuses all requests — without this guard
+  // a missing env var silently exposes a destructive endpoint that refunds
+  // every VOTING-past-48h market.
+  const isEmulator = !!process.env.FIRESTORE_EMULATOR_HOST;
+  if (!isEmulator) {
+    const secret = process.env.CRON_SECRET;
+    const authHeader = req.headers.get("authorization");
+    if (!secret || authHeader !== `Bearer ${secret}`) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
   }
 
   const db = getAdminDb();

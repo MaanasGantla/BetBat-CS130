@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { FieldValue } from "firebase-admin/firestore";
-import Anthropic from "@anthropic-ai/sdk";
+import OpenAI from "openai";
 import { getAdminDb } from "@/lib/firebase-admin";
 import { AuthError, requireAuth } from "@/lib/auth";
 
@@ -13,7 +13,6 @@ function descriptionHash(text: string): string {
   for (let i = 0; i < normalized.length; i++) {
     h = (Math.imul(31, h) + normalized.charCodeAt(i)) | 0;
   }
-  // make it positive hex so it's a valid Firestore doc id
   return (h >>> 0).toString(16);
 }
 
@@ -49,6 +48,17 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "description must not be empty" }, { status: 400 });
   }
 
+  // Cap input size before paying for an LLM call. Real bet descriptions are
+  // short (a sentence or two); a multi-KB payload is either a copy-paste
+  // accident or an abuse attempt to amplify per-call token cost.
+  const MAX_DESCRIPTION_LENGTH = 500;
+  if (description.length > MAX_DESCRIPTION_LENGTH) {
+    return NextResponse.json(
+      { error: `description must be at most ${MAX_DESCRIPTION_LENGTH} characters` },
+      { status: 400 },
+    );
+  }
+
   const db = getAdminDb();
   const userRef = db.collection("users").doc(uid);
 
@@ -65,7 +75,7 @@ export async function POST(req: NextRequest) {
     }
   }
 
-  // cache check — same description text returns the same structured result
+  // cache check — same description returns the same structured result
   const hash = descriptionHash(description);
   const cacheRef = db.collection("structuredBets").doc(hash);
   const cacheSnap = await cacheRef.get();
@@ -73,8 +83,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json(cacheSnap.data(), { status: 200 });
   }
 
-  // call claude — return 503 if key is missing or the call fails
-  if (!process.env.ANTHROPIC_API_KEY) {
+  if (!process.env.OPENAI_API_KEY) {
     return NextResponse.json(
       { error: "AI unavailable — fill in manually" },
       { status: 503 },
@@ -90,49 +99,51 @@ export async function POST(req: NextRequest) {
   };
 
   try {
-    const client = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
+    const client = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
 
     const defaultDeadline = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000)
       .toISOString()
       .slice(0, 10);
 
     const response = await Promise.race([
-      client.messages.create({
-        model: "claude-haiku-4-5",
-        max_tokens: 512,
+      client.chat.completions.create({
+        model: "gpt-4o-mini",
         tools: [
           {
-            name: "structure_bet",
-            description: "Return a structured bet from a natural-language description",
-            input_schema: {
-              type: "object" as const,
-              properties: {
-                question: {
-                  type: "string",
-                  description: "Short, clear bet title as a yes/no question",
+            type: "function",
+            function: {
+              name: "structure_bet",
+              description: "Return a structured bet from a natural-language description",
+              parameters: {
+                type: "object",
+                properties: {
+                  question: {
+                    type: "string",
+                    description: "Short, clear bet title as a yes/no question",
+                  },
+                  winCondition: {
+                    type: "string",
+                    description: "Exact condition under which YES wins",
+                  },
+                  loseCondition: {
+                    type: "string",
+                    description: "Exact condition under which NO wins",
+                  },
+                  deadline: {
+                    type: "string",
+                    description: "ISO 8601 date (YYYY-MM-DD) when the bet closes",
+                  },
+                  isFair: {
+                    type: "boolean",
+                    description: "True if the bet is fair and objectively verifiable",
+                  },
                 },
-                winCondition: {
-                  type: "string",
-                  description: "Exact condition under which YES wins",
-                },
-                loseCondition: {
-                  type: "string",
-                  description: "Exact condition under which NO wins",
-                },
-                deadline: {
-                  type: "string",
-                  description: "ISO 8601 date (YYYY-MM-DD) when the bet closes",
-                },
-                isFair: {
-                  type: "boolean",
-                  description: "True if the bet is fair and verifiable",
-                },
+                required: ["question", "winCondition", "loseCondition", "deadline", "isFair"],
               },
-              required: ["question", "winCondition", "loseCondition", "deadline", "isFair"],
             },
           },
         ],
-        tool_choice: { type: "tool" as const, name: "structure_bet" },
+        tool_choice: { type: "function", function: { name: "structure_bet" } },
         messages: [
           {
             role: "user",
@@ -143,17 +154,18 @@ If no deadline is implied, use ${defaultDeadline} as the deadline (one week from
         ],
       }),
       new Promise<never>((_, reject) =>
-        setTimeout(() => reject(new Error("timeout")), 5000),
+        setTimeout(() => reject(new Error("timeout")), 15000),
       ),
     ]);
 
-    const toolUse = response.content.find((b) => b.type === "tool_use");
-    if (!toolUse || toolUse.type !== "tool_use") {
-      throw new Error("No tool_use block in response");
+    const toolCall = response.choices[0]?.message?.tool_calls?.[0];
+    if (!toolCall || toolCall.type !== "function") {
+      throw new Error("No function call in response");
     }
 
-    result = toolUse.input as typeof result;
-  } catch {
+    result = JSON.parse(toolCall.function.arguments) as typeof result;
+  } catch (err) {
+    console.error("[structure] OpenAI error:", err);
     return NextResponse.json(
       { error: "AI unavailable — fill in manually" },
       { status: 503 },
