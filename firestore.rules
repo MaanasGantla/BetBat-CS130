@@ -80,5 +80,13 @@ service cloud.firestore {
       allow read: if isSignedIn() && resource.data.userId == request.auth.uid;
       allow write: if false;
     }
+
+    // structuredBets/{hash} — AI structuring response cache. Server-side
+    // only (Admin SDK writes from POST /api/v1/bets/structure). Client
+    // reads/writes denied for defense-in-depth: the cache values include
+    // the user's original bet framing and should never be enumerable.
+    match /structuredBets/{hash} {
+      allow read, write: if false;
+    }
   }
 }
