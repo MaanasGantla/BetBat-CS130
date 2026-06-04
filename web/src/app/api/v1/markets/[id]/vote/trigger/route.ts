@@ -23,9 +23,6 @@ export async function POST(
   const db = getAdminDb();
 
   try {
-    // Count members outside the transaction — Admin SDK read, bypasses rules.
-    // Stored as votingMemberCount so the threshold is frozen at trigger time
-    // and can't shift if someone joins mid-vote.
     const membersSnap = await db
       .collection("groups")
       .doc((await db.collection("markets").doc(marketId).get()).data()?.groupId)

@@ -5,15 +5,6 @@ import type { Market } from "@/lib/types";
 import { useAuth } from "@/lib/AuthContext";
 import { useUserBalance } from "@/lib/useUserBalance";
 
-// Parimutuel payout preview = (stake / (winPool + stake)) * (totalPool + stake)
-//
-// This matches the canonical payout formula in the BetBat design doc
-// (§3 Data Model + parimutuel logic). Kept as a pure function so the modal
-// can render the preview locally without re-entering the server-side
-// transaction logic that performs the actual debit and payout.
-//
-// Pre: stake > 0, all pool values non-negative.
-// Post: returns an integer coin count (rounded), or 0 if stake is invalid.
 function previewPayout(stake: number, winPool: number, totalPool: number): number {
   if (!Number.isFinite(stake) || stake <= 0) return 0;
   return Math.round((stake / (winPool + stake)) * (totalPool + stake));
@@ -25,12 +16,6 @@ export interface BetEntryModalProps {
   onClose: () => void;
 }
 
-// Maps server-side HTTP responses from POST /api/v1/markets/:id/bets to a
-// concise, user-facing error string. The server returns specific status
-// codes that this modal can use to compose targeted messages without
-// leaking server internals.
-//
-// Reference: docs/API.md + web/src/app/api/v1/markets/[id]/bets/route.ts
 function describeBetError(status: number, body: { error?: string }): string {
   if (status === 401) return "You need to sign in again to place a bet.";
   if (status === 403) return "You can only bet on markets in groups you've joined.";
