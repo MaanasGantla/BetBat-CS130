@@ -76,25 +76,25 @@ export default function JoinPage() {
 
   if (authLoading || state === "loading") {
     return (
-      <main className="flex min-h-screen items-center justify-center">
-        <div className="h-8 w-8 animate-spin rounded-full border-4 border-zinc-200 border-t-zinc-900" />
+      <main className="flex min-h-screen items-center justify-center bg-zinc-950">
+        <div className="h-8 w-8 animate-spin rounded-full border-4 border-zinc-700 border-t-violet-400" />
       </main>
     );
   }
 
   return (
-    <main className="mx-auto flex min-h-screen max-w-sm flex-col items-center justify-center px-6 py-12">
-      <div className="w-full rounded-2xl border border-zinc-200 bg-white p-8 text-center shadow-sm">
+    <main className="mx-auto flex min-h-screen max-w-sm flex-col items-center justify-center bg-zinc-950 px-6 py-12">
+      <div className="w-full rounded-2xl border border-zinc-800 bg-zinc-900 p-8 text-center shadow-xl">
         {!user && (
           <>
             <div className="mb-4 text-5xl">🦇</div>
-            <h1 className="text-xl font-extrabold">You&apos;ve been invited to BetBat</h1>
-            <p className="mt-2 text-sm text-zinc-500">
+            <h1 className="text-xl font-extrabold text-white">You&apos;ve been invited to BetBat</h1>
+            <p className="mt-2 text-sm text-zinc-400">
               Sign in to join this group and start predicting with your friends.
             </p>
             <button
               onClick={signInWithGoogle}
-              className="mt-6 w-full rounded-lg bg-zinc-900 px-4 py-2.5 text-sm font-semibold text-white hover:bg-zinc-700"
+              className="mt-6 w-full rounded-lg bg-violet-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-violet-500"
             >
               Continue with Google
             </button>
@@ -103,8 +103,8 @@ export default function JoinPage() {
 
         {user && state === "not-found" && (
           <>
-            <h1 className="text-xl font-extrabold">Invalid invite link</h1>
-            <p className="mt-2 text-sm text-zinc-500">
+            <h1 className="text-xl font-extrabold text-white">Invalid invite link</h1>
+            <p className="mt-2 text-sm text-zinc-400">
               This link doesn&apos;t exist or may have expired.
             </p>
           </>
@@ -112,13 +112,13 @@ export default function JoinPage() {
 
         {user && state === "already-member" && invite && (
           <>
-            <h1 className="text-xl font-extrabold">Already a member</h1>
-            <p className="mt-2 text-sm text-zinc-500">
+            <h1 className="text-xl font-extrabold text-white">Already a member</h1>
+            <p className="mt-2 text-sm text-zinc-400">
               You&apos;re already in <span className="font-semibold">{invite.groupName}</span>.
             </p>
             <button
               onClick={() => router.push(`/app/groups/${invite.groupId}`)}
-              className="mt-6 w-full rounded-lg bg-zinc-900 py-2.5 text-sm font-semibold text-white hover:bg-zinc-700"
+              className="mt-6 w-full rounded-lg bg-violet-600 py-2.5 text-sm font-semibold text-white hover:bg-violet-500"
             >
               Go to group
             </button>
@@ -127,13 +127,13 @@ export default function JoinPage() {
 
         {user && state === "found" && invite && (
           <>
-            <h1 className="text-xl font-extrabold">Join {invite.groupName}</h1>
-            <p className="mt-2 text-sm text-zinc-500">
+            <h1 className="text-xl font-extrabold text-white">Join {invite.groupName}</h1>
+            <p className="mt-2 text-sm text-zinc-400">
               You&apos;ve been invited to join this group on BetBat.
             </p>
             <button
               onClick={handleJoin}
-              className="mt-6 w-full rounded-lg bg-zinc-900 py-2.5 text-sm font-semibold text-white hover:bg-zinc-700"
+              className="mt-6 w-full rounded-lg bg-violet-600 py-2.5 text-sm font-semibold text-white hover:bg-violet-500"
             >
               Join group
             </button>
@@ -142,25 +142,25 @@ export default function JoinPage() {
 
         {user && state === "joining" && (
           <div className="flex flex-col items-center gap-3">
-            <div className="h-8 w-8 animate-spin rounded-full border-4 border-zinc-200 border-t-zinc-900" />
-            <p className="text-sm text-zinc-500">Joining…</p>
+            <div className="h-8 w-8 animate-spin rounded-full border-4 border-zinc-700 border-t-violet-400" />
+            <p className="text-sm text-zinc-400">Joining…</p>
           </div>
         )}
 
         {user && state === "done" && invite && (
           <>
-            <h1 className="text-xl font-extrabold">Joined {invite.groupName}!</h1>
-            <p className="mt-2 text-sm text-zinc-500">Redirecting to your group…</p>
+            <h1 className="text-xl font-extrabold text-white">Joined {invite.groupName}!</h1>
+            <p className="mt-2 text-sm text-zinc-400">Redirecting to your group…</p>
           </>
         )}
 
         {user && state === "error" && (
           <>
-            <h1 className="text-xl font-extrabold">Something went wrong</h1>
-            <p className="mt-2 text-sm text-zinc-500">Please try again or ask for a new link.</p>
+            <h1 className="text-xl font-extrabold text-white">Something went wrong</h1>
+            <p className="mt-2 text-sm text-zinc-400">Please try again or ask for a new link.</p>
             <button
               onClick={handleJoin}
-              className="mt-6 w-full rounded-lg bg-zinc-900 py-2.5 text-sm font-semibold text-white hover:bg-zinc-700"
+              className="mt-6 w-full rounded-lg bg-violet-600 py-2.5 text-sm font-semibold text-white hover:bg-violet-500"
             >
               Try again
             </button>
