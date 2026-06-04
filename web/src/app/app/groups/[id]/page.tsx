@@ -56,6 +56,58 @@ interface MarketCardProps {
   onBet: (outcome: boolean) => void;
 }
 
+function MarketVotingBanner({ market, currentUserId }: { market: MarketWithId; currentUserId: string | undefined }) {
+  const [shouldShow, setShouldShow] = useState(false);
+
+  useEffect(() => {
+    if (!currentUserId || market.status !== "VOTING") {
+      setShouldShow(false);
+      return;
+    }
+
+    // Subscribe to the user's vote for this specific market
+    const q = query(
+      collection(db, "votes"),
+      where("marketId", "==", market.id),
+      where("userId", "==", currentUserId)
+    );
+
+    const unsub = onSnapshot(q, (snap) => {
+      setShouldShow(snap.empty);
+    });
+
+    return unsub;
+  }, [market.id, market.status, currentUserId]);
+
+  if (!shouldShow) return null;
+
+  return (
+    <div className="flex items-center justify-between gap-4 rounded-xl border-2 border-indigo-500 bg-indigo-50 p-4 shadow-sm animate-in fade-in slide-in-from-top-4 duration-500">
+      <div className="flex items-center gap-3 min-w-0">
+        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-indigo-600 text-white shadow-sm">
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" className="h-6 w-6">
+            <path fillRule="evenodd" d="M9.401 3.003c1.155-2 2.843-2 4 0l8.545 14.85c1.155 2 .31 3.9-2 3.9H4.392c-2.31 0-3.155-1.9-2-3.9l8.545-14.85ZM12 7.25a.75.75 0 0 1 .75.75v4.5a.75.75 0 0 1-1.5 0V8a.75.75 0 0 1 .75-.75Zm0 10a.75.75 0 1 0 0-1.5.75.75 0 0 0 0 1.5Z" clipRule="evenodd" />
+          </svg>
+        </div>
+        <div className="min-w-0">
+          <h4 className="text-sm font-black uppercase tracking-tight text-indigo-900">Vote Triggered</h4>
+          <p className="truncate text-xs font-medium text-indigo-700">
+            Verification needed: <span className="font-bold italic">"{market.question}"</span>
+          </p>
+        </div>
+      </div>
+      <button
+        onClick={() => {
+          document.getElementById(`market-${market.id}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }}
+        className="shrink-0 rounded-lg bg-indigo-600 px-4 py-2 text-xs font-black uppercase tracking-wider text-white hover:bg-indigo-700 transition-colors shadow-sm"
+      >
+        Vote Now
+      </button>
+    </div>
+  );
+}
+
 function MarketCard({ market, currentUserId, groupMemberCount, onBet }: MarketCardProps) {
   const { label: countdownLabel, past: deadlinePassed } = useCountdown(market.deadline);
 
@@ -169,7 +221,7 @@ function MarketCard({ market, currentUserId, groupMemberCount, onBet }: MarketCa
   }[market.status] ?? "bg-zinc-800 text-zinc-400";
 
   return (
-    <div className="relative overflow-hidden rounded-xl border border-zinc-800 bg-zinc-900 p-5">
+    <div id={`market-${market.id}`} className="relative overflow-hidden rounded-xl border border-zinc-800 bg-zinc-900 p-5">
       {showPayoutAnim && payoutAmount !== null && (
         <div className="absolute inset-0 z-10 flex items-center justify-center bg-emerald-500/90 backdrop-blur-sm animate-in fade-in zoom-in duration-500">
           <div className="text-center text-white">
@@ -421,6 +473,13 @@ export default function GroupFeedPage() {
         </div>
       ) : (
         <div className="flex flex-col gap-4">
+          {/* Persistent Banners for markets in VOTING state that require a user vote */}
+          {markets
+            .filter((m) => m.status === "VOTING")
+            .map((m) => (
+              <MarketVotingBanner key={`alert-${m.id}`} market={m} currentUserId={user?.uid} />
+            ))}
+
           {markets.map((market) => (
             <MarketCard
               key={market.id}

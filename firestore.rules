@@ -75,6 +75,11 @@ service cloud.firestore {
       allow write: if false;
     }
 
+    // rateLimits/{doc} — server-side only; clients have no access
+    match /rateLimits/{doc} {
+      allow read, write: if false;
+    }
+
     // transactions/{txId} — users can only read their own
     match /transactions/{txId} {
       allow read: if isSignedIn() && resource.data.userId == request.auth.uid;

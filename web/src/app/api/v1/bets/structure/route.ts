@@ -47,6 +47,7 @@ export async function POST(req: NextRequest) {
   if (!description) {
     return NextResponse.json({ error: "description must not be empty" }, { status: 400 });
   }
+
   // Cap input size before paying for an LLM call. Real bet descriptions are
   // short (a sentence or two); a multi-KB payload is either a copy-paste
   // accident or an abuse attempt to amplify per-call token cost.

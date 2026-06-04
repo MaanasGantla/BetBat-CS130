@@ -152,6 +152,7 @@ export async function POST(req: NextRequest) {
       // Creator's opening wager is a real bet on a chosen side.
       tx.set(betRef, {
         marketId: marketRef.id,
+        groupId,
         userId: uid,
         outcome: creatorOutcome,
         amount: openingStake,
