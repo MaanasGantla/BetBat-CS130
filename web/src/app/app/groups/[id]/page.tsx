@@ -60,7 +60,10 @@ function MarketVotingBanner({ market, currentUserId }: { market: MarketWithId; c
   const [shouldShow, setShouldShow] = useState(false);
 
   useEffect(() => {
+    // Reset banner when market state changes or user signs out — no banner
+    // unless there's an active VOTING market and the current user hasn't voted.
     if (!currentUserId || market.status !== "VOTING") {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       setShouldShow(false);
       return;
     }
@@ -92,7 +95,7 @@ function MarketVotingBanner({ market, currentUserId }: { market: MarketWithId; c
         <div className="min-w-0">
           <h4 className="text-sm font-black uppercase tracking-tight text-indigo-900">Vote Triggered</h4>
           <p className="truncate text-xs font-medium text-indigo-700">
-            Verification needed: <span className="font-bold italic">"{market.question}"</span>
+            Verification needed: <span className="font-bold italic">&ldquo;{market.question}&rdquo;</span>
           </p>
         </div>
       </div>
