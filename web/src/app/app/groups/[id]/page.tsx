@@ -151,7 +151,11 @@ function MarketCard({ market, currentUserId, groupMemberCount, onBet }: MarketCa
       const totalRefund = txs.filter((t) => t.type === "REFUND").reduce((s, t) => s + t.amount, 0);
       if (totalPayout > 0) {
         setPayoutAmount(totalPayout);
-        if (market.status === "RESOLVED") setShowPayoutAnim(true);
+        const seenKey = `payout_seen_${market.id}_${currentUserId}`;
+        if (market.status === "RESOLVED" && !localStorage.getItem(seenKey)) {
+          localStorage.setItem(seenKey, "1");
+          setShowPayoutAnim(true);
+        }
       }
       if (totalRefund > 0) setRefundAmount(totalRefund);
     });

@@ -23,6 +23,13 @@ export async function POST(
   const db = getAdminDb();
 
   try {
+    const membersSnap = await db
+      .collection("groups")
+      .doc((await db.collection("markets").doc(marketId).get()).data()?.groupId)
+      .collection("members")
+      .get();
+    const votingMemberCount = membersSnap.size;
+
     await db.runTransaction(async (tx) => {
       const marketRef = db.collection("markets").doc(marketId);
       const marketSnap = await tx.get(marketRef);
@@ -55,6 +62,7 @@ export async function POST(
       tx.update(marketRef, {
         status: "VOTING",
         votingStartedAt: FieldValue.serverTimestamp(),
+        votingMemberCount,
         voteYesCount: 0,
         voteNoCount: 0,
       });

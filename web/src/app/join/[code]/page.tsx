@@ -64,9 +64,7 @@ export default function JoinPage() {
         role: "member",
         joined_at: now,
       });
-      await updateDoc(doc(db, "users", user.uid), {
-        groupIds: arrayUnion(invite.groupId),
-      });
+      await updateDoc(doc(db, "users", user.uid), { groupIds: arrayUnion(invite.groupId) });
       setState("done");
       setTimeout(() => router.push(`/app/groups/${invite.groupId}`), 800);
     } catch {

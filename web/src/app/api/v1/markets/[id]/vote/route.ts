@@ -76,9 +76,8 @@ export async function POST(
       const newYesCount = (market.voteYesCount || 0) + (outcome ? 1 : 0);
       const newNoCount = (market.voteNoCount || 0) + (!outcome ? 1 : 0);
 
-      // Supermajority threshold = ceil((2/3) * memberCount). The helper in
-      // resolution.ts is the tested source of truth — don't reinline.
-      const threshold = supermajorityThreshold(group.memberCount || 1);
+      const memberCount = market.votingMemberCount || group.memberCount || 1;
+      const threshold = supermajorityThreshold(memberCount);
       let resolvedOutcome: boolean | null = null;
 
       if (newYesCount >= threshold) resolvedOutcome = true;
@@ -99,13 +98,10 @@ export async function POST(
       });
 
       if (resolvedOutcome !== null) {
-        // RESOLUTION LOGIC
-
         const totalPool = market.yesPool + market.noPool;
         const winningPool = resolvedOutcome ? market.yesPool : market.noPool;
 
         if (winningPool === 0) {
-          // Edge Case: Supermajority reached but nobody bet on the winning side. Refund everyone.
           for (const bet of bets) {
             const userRef = db.collection("users").doc(bet.userId);
             tx.update(userRef, { balance: FieldValue.increment(bet.amount) });
@@ -124,7 +120,6 @@ export async function POST(
             voteNoCount: newNoCount,
           });
         } else {
-          // Normal Parimutuel Payout
           for (const bet of bets) {
             if (bet.outcome === resolvedOutcome) {
               const winnings = calculatePayout(bet.amount, winningPool, totalPool);
