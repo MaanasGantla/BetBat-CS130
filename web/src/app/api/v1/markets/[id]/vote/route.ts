@@ -78,7 +78,9 @@ export async function POST(
 
       // Supermajority threshold = ceil((2/3) * memberCount). The helper in
       // resolution.ts is the tested source of truth — don't reinline.
-      const threshold = supermajorityThreshold(group.memberCount || 1);
+      const membersSnap = await db.collection("groups").doc(market.groupId).collection("members").get();
+      const memberCount = membersSnap.size || group.memberCount || 1;
+      const threshold = supermajorityThreshold(memberCount);
       let resolvedOutcome: boolean | null = null;
 
       if (newYesCount >= threshold) resolvedOutcome = true;
