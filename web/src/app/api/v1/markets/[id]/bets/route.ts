@@ -4,7 +4,9 @@ import { getAdminDb } from "@/lib/firebase-admin";
 import { AuthError, requireAuth } from "@/lib/auth";
 import { HttpError } from "@/lib/errors";
 import { validateBetCreate } from "@/lib/bet-validation";
-import { checkRateLimit } from "@/lib/rate-limit";
+import { checkAndIncrementRateLimit } from "@/lib/rate-limit";
+
+const BET_DAILY_LIMIT = 50;
 
 // POST /api/v1/markets/:id/bets — place a bet on an open market.
 // Atomically deducts from user balance, increments the chosen pool, and
@@ -39,14 +41,6 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   }
 
   const { outcome, amount } = validation.value;
-
-  if (!(await checkRateLimit(uid, "bets", 50))) {
-    return NextResponse.json(
-      { error: "Rate limit exceeded: max 50 bets per day" },
-      { status: 429 },
-    );
-  }
-
   const db = getAdminDb();
 
   try {
@@ -86,10 +80,19 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
         throw new HttpError(403, "User is not a member of this group");
       }
 
-      const memberRef = db.collection("groups").doc(market.groupId).collection("members").doc(uid);
-      const memberSnap = await tx.get(memberRef);
-      if (!memberSnap.exists) {
-        throw new HttpError(403, "Not a member of this group");
+      // Per-user daily bet rate limit — Arnav's 50/day cap from PR #54,
+      // ported to the transactional helper for atomicity.
+      const decision = await checkAndIncrementRateLimit({
+        tx,
+        userRef,
+        action: "bets",
+        limit: BET_DAILY_LIMIT,
+      });
+      if (!decision.allowed) {
+        throw new HttpError(
+          429,
+          `Daily bet limit reached (${decision.limit}/day)`,
+        );
       }
 
       if (market.status !== "OPEN") {
