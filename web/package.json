@@ -3,20 +3,22 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "dev": "next dev",
-    "build": "next build",
-    "start": "next start",
-    "lint": "eslint",
-    "typecheck": "tsc --noEmit",
-    "test": "vitest run",
-    "test:watch": "vitest",
-    "test:ui": "vitest --ui",
-    "test:perf:snapshot": "node scripts/perf/snapshot-latency.mjs",
-    "test:perf:bets": "node scripts/perf/concurrent-bets.mjs",
     "analyze": "ANALYZE=true next build --webpack",
-    "deploy:rules": "cd .. && firebase deploy --only firestore:rules",
+    "build": "next build",
+    "deploy:firebase": "cd .. && firebase deploy --only firestore:rules,firestore:indexes",
     "deploy:indexes": "cd .. && firebase deploy --only firestore:indexes",
-    "deploy:firebase": "cd .. && firebase deploy --only firestore:rules,firestore:indexes"
+    "deploy:rules": "cd .. && firebase deploy --only firestore:rules",
+    "dev": "next dev",
+    "lint": "eslint",
+    "seed:demo": "node scripts/seed-demo.mjs",
+    "start": "next start",
+    "test": "vitest run",
+    "test:e2e": "playwright test",
+    "test:perf:bets": "node scripts/perf/concurrent-bets.mjs",
+    "test:perf:snapshot": "node scripts/perf/snapshot-latency.mjs",
+    "test:ui": "vitest --ui",
+    "test:watch": "vitest",
+    "typecheck": "tsc --noEmit"
   },
   "dependencies": {
     "firebase": "^12.12.1",
@@ -28,6 +30,7 @@
   },
   "devDependencies": {
     "@next/bundle-analyzer": "^16.2.7",
+    "@playwright/test": "^1.60.0",
     "@tailwindcss/postcss": "^4",
     "@testing-library/jest-dom": "^6.9.1",
     "@testing-library/react": "^16.3.2",
@@ -40,6 +43,10 @@
     "jsdom": "^29.1.1",
     "tailwindcss": "^4",
     "typescript": "^5",
-    "vitest": "^3.2.4"
+    "vitest": "^3.2.4",
+    "wait-on": "^9.0.10"
+  },
+  "overrides": {
+    "ws": "^8.18.0"
   }
 }
