@@ -1,0 +1,32 @@
+version: 2
+updates:
+  # web/ npm dependencies — weekly checks, PRs target dev for review
+  - package-ecosystem: "npm"
+    directory: "/web"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+    target-branch: "dev"
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: "chore(deps)"
+      include: "scope"
+    labels:
+      - "tech-debt"
+    groups:
+      # Bundle minor + patch bumps to keep noise down; major bumps stay individual
+      minor-and-patch:
+        update-types:
+          - "minor"
+          - "patch"
+
+  # GitHub Actions workflow updates
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "monthly"
+    target-branch: "dev"
+    commit-message:
+      prefix: "chore(ci)"
+    labels:
+      - "tech-debt"
