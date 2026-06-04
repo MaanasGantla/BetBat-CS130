@@ -94,21 +94,21 @@ export function BetEntryModal({ market, outcome, onClose }: BetEntryModalProps) 
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl">
-        <div className="mb-1 text-xs font-semibold uppercase tracking-wide text-zinc-400">
+      <div className="w-full max-w-md rounded-2xl border border-zinc-800 bg-zinc-900 p-6 shadow-xl">
+        <div className="mb-1 text-xs font-semibold uppercase tracking-wide text-zinc-500">
           Place a bet on
         </div>
-        <h2 className="text-lg font-extrabold">{market.question}</h2>
-        <div className="mt-2 inline-block rounded-md bg-zinc-100 px-2 py-1 text-xs font-bold">
+        <h2 className="text-lg font-extrabold text-white">{market.question}</h2>
+        <div className="mt-2 inline-block rounded-md bg-zinc-800 px-2 py-1 text-xs font-bold text-zinc-300">
           You picked: {outcome ? "YES" : "NO"}
         </div>
 
-        <div className="mt-5 flex items-center justify-between rounded-lg bg-zinc-50 px-3 py-2 text-sm">
-          <span className="text-zinc-500">Your balance</span>
+        <div className="mt-5 flex items-center justify-between rounded-lg bg-zinc-800 px-3 py-2 text-sm">
+          <span className="text-zinc-400">Your balance</span>
           {balance === null ? (
-            <span className="text-zinc-400">Loading balance…</span>
+            <span className="text-zinc-500">Loading balance…</span>
           ) : (
-            <span className="font-bold text-zinc-900">
+            <span className="font-bold text-zinc-100">
               {balance.toLocaleString()} coins
             </span>
           )}
@@ -116,7 +116,7 @@ export function BetEntryModal({ market, outcome, onClose }: BetEntryModalProps) 
 
         <label
           htmlFor="bet-amount-input"
-          className="mt-5 mb-1 block text-xs font-semibold uppercase tracking-wide text-zinc-400"
+          className="mt-5 mb-1 block text-xs font-semibold uppercase tracking-wide text-zinc-500"
         >
           Coins to wager
         </label>
@@ -127,11 +127,11 @@ export function BetEntryModal({ market, outcome, onClose }: BetEntryModalProps) 
           value={amount}
           onChange={(e) => setAmount(e.target.value)}
           disabled={submitting}
-          className="w-full rounded-lg border border-zinc-300 px-3 py-2 text-sm outline-none focus:border-zinc-900 disabled:opacity-50"
+          className="w-full rounded-lg border border-zinc-700 bg-zinc-800 px-3 py-2 text-sm text-zinc-100 outline-none transition focus:border-violet-500 focus:ring-2 focus:ring-violet-500/20 disabled:opacity-50"
         />
 
         {insufficient && (
-          <div className="mt-2 rounded-lg border border-red-300 bg-red-50 px-3 py-2 text-xs font-semibold text-red-800">
+          <div className="mt-2 rounded-lg border border-red-800 bg-red-950 px-3 py-2 text-xs font-semibold text-red-300">
             Not enough coins. You have {(balance ?? 0).toLocaleString()} but are trying to wager {stakeNum.toLocaleString()}.
           </div>
         )}
@@ -139,16 +139,16 @@ export function BetEntryModal({ market, outcome, onClose }: BetEntryModalProps) 
         {submitError && !insufficient && (
           <div
             role="alert"
-            className="mt-2 rounded-lg border border-red-300 bg-red-50 px-3 py-2 text-xs font-semibold text-red-800"
+            className="mt-2 rounded-lg border border-red-800 bg-red-950 px-3 py-2 text-xs font-semibold text-red-300"
           >
             {submitError}
           </div>
         )}
 
-        <div className="mt-3 rounded-lg bg-zinc-50 p-3 text-sm">
-          <div className="flex justify-between text-zinc-500">
+        <div className="mt-3 rounded-lg bg-zinc-800 p-3 text-sm">
+          <div className="flex justify-between text-zinc-400">
             <span>Estimated payout if you win</span>
-            <span className="font-bold text-zinc-900">{payoutPreview} coins</span>
+            <span className="font-bold text-zinc-100">{payoutPreview} coins</span>
           </div>
         </div>
 
@@ -157,7 +157,7 @@ export function BetEntryModal({ market, outcome, onClose }: BetEntryModalProps) 
             type="button"
             onClick={onClose}
             disabled={submitting}
-            className="flex-1 rounded-lg border border-zinc-300 py-2 text-sm font-semibold hover:bg-zinc-50 disabled:opacity-40"
+            className="flex-1 rounded-lg border border-zinc-700 py-2 text-sm font-semibold text-zinc-300 hover:bg-zinc-800 disabled:opacity-40"
           >
             Cancel
           </button>
@@ -165,7 +165,7 @@ export function BetEntryModal({ market, outcome, onClose }: BetEntryModalProps) 
             type="button"
             onClick={handleConfirm}
             disabled={confirmDisabled}
-            className="flex-1 rounded-lg bg-zinc-900 py-2 text-sm font-extrabold text-white disabled:opacity-40"
+            className="flex-1 rounded-lg bg-violet-600 py-2 text-sm font-extrabold text-white hover:bg-violet-500 disabled:opacity-40"
           >
             {submitting ? "Placing bet…" : "Confirm"}
           </button>
