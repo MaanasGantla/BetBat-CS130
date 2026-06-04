@@ -13,8 +13,15 @@ updates:
       include: "scope"
     labels:
       - "tech-debt"
+    # Skip major-version bumps — they almost always carry breaking changes
+    # (new APIs, dropped Node versions, flat-config rewrites) that need manual
+    # migration. We'll adopt majors deliberately, not on Dependabot's schedule.
+    ignore:
+      - dependency-name: "*"
+        update-types:
+          - "version-update:semver-major"
     groups:
-      # Bundle minor + patch bumps to keep noise down; major bumps stay individual
+      # Bundle minor + patch bumps to keep noise down
       minor-and-patch:
         update-types:
           - "minor"
