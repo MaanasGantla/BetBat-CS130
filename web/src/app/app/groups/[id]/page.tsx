@@ -147,13 +147,13 @@ function MarketCard({ market, currentUserId, groupMemberCount, onBet }: MarketCa
     );
     const unsub = onSnapshot(q, (snap) => {
       const txs = snap.docs.map((d) => d.data() as Transaction);
-      const payoutTx = txs.find((t) => t.type === "PAYOUT");
-      const refundTx = txs.find((t) => t.type === "REFUND");
-      if (payoutTx) {
-        setPayoutAmount(payoutTx.amount);
+      const totalPayout = txs.filter((t) => t.type === "PAYOUT").reduce((s, t) => s + t.amount, 0);
+      const totalRefund = txs.filter((t) => t.type === "REFUND").reduce((s, t) => s + t.amount, 0);
+      if (totalPayout > 0) {
+        setPayoutAmount(totalPayout);
         if (market.status === "RESOLVED") setShowPayoutAnim(true);
       }
-      if (refundTx) setRefundAmount(refundTx.amount);
+      if (totalRefund > 0) setRefundAmount(totalRefund);
     });
     return unsub;
   }, [market.id, market.status, currentUserId]);
@@ -238,7 +238,15 @@ function MarketCard({ market, currentUserId, groupMemberCount, onBet }: MarketCa
         <div className="flex-1">
           <div className="text-base font-bold text-white">{market.question}</div>
           <div className="mt-1 text-xs text-zinc-500">
-            {deadlinePassed ? "Voting available" : `Closes in ${countdownLabel}`}
+            {market.status === "RESOLVED"
+              ? `Resolved — ${market.resolvedOutcome ? "YES" : "NO"} won`
+              : market.status === "DISPUTED"
+              ? "Disputed"
+              : market.status === "VOTING"
+              ? "Voting in progress"
+              : deadlinePassed
+              ? "Voting available"
+              : `Closes in ${countdownLabel}`}
           </div>
         </div>
         <span className={["shrink-0 rounded-full px-2 py-1 text-xs font-semibold", statusBadge].join(" ")}>
@@ -363,14 +371,17 @@ function MarketCard({ market, currentUserId, groupMemberCount, onBet }: MarketCa
       )}
 
       {market.status === "RESOLVED" && (
-        <div className="mt-2 text-center">
-          <div className="inline-block rounded-full bg-emerald-900/40 px-4 py-2 font-bold text-emerald-400">
-            ✓ Market Resolved
+        <div className="mt-2 flex items-center justify-between rounded-xl border border-zinc-700 bg-zinc-800/60 px-4 py-3">
+          <div className="flex items-center gap-2">
+            <span className={["rounded-md px-2 py-0.5 text-xs font-extrabold",
+              market.resolvedOutcome ? "bg-emerald-900/60 text-emerald-400" : "bg-rose-900/60 text-rose-400",
+            ].join(" ")}>
+              {market.resolvedOutcome ? "YES" : "NO"} won
+            </span>
+            <span className="text-xs text-zinc-500">Market resolved</span>
           </div>
           {payoutAmount !== null && (
-            <div className="mt-2 text-sm font-bold text-emerald-400">
-              You won {payoutAmount} coins!
-            </div>
+            <span className="text-sm font-bold text-emerald-400">+{payoutAmount} coins</span>
           )}
         </div>
       )}
