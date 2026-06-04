@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import {
-  doc, getDoc, setDoc, updateDoc, arrayUnion, increment,
+  doc, getDoc, setDoc, updateDoc, arrayUnion,
 } from "firebase/firestore";
 import { db } from "../../../lib/firebase";
 import { useAuth } from "../../../lib/AuthContext";
@@ -64,10 +64,7 @@ export default function JoinPage() {
         role: "member",
         joined_at: now,
       });
-      await Promise.all([
-        updateDoc(doc(db, "users", user.uid), { groupIds: arrayUnion(invite.groupId) }),
-        updateDoc(doc(db, "groups", invite.groupId), { memberCount: increment(1) }),
-      ]);
+      await updateDoc(doc(db, "users", user.uid), { groupIds: arrayUnion(invite.groupId) });
       setState("done");
       setTimeout(() => router.push(`/app/groups/${invite.groupId}`), 800);
     } catch {

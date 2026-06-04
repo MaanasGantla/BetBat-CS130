@@ -49,6 +49,7 @@ export interface Market {
   deadline: Timestamp;
   // set when transitioning to VOTING
   votingStartedAt?: Timestamp;
+  votingMemberCount?: number;
   voteYesCount?: number;
   voteNoCount?: number;
   // set when RESOLVED

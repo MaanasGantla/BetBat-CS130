@@ -76,10 +76,9 @@ export async function POST(
       const newYesCount = (market.voteYesCount || 0) + (outcome ? 1 : 0);
       const newNoCount = (market.voteNoCount || 0) + (!outcome ? 1 : 0);
 
-      // Supermajority threshold = ceil((2/3) * memberCount). The helper in
-      // resolution.ts is the tested source of truth — don't reinline.
-      const membersSnap = await db.collection("groups").doc(market.groupId).collection("members").get();
-      const memberCount = membersSnap.size || group.memberCount || 1;
+      // Use the member count frozen at trigger time — avoids a non-transactional
+      // read and prevents the threshold shifting if someone joins mid-vote.
+      const memberCount = market.votingMemberCount || group.memberCount || 1;
       const threshold = supermajorityThreshold(memberCount);
       let resolvedOutcome: boolean | null = null;
 
