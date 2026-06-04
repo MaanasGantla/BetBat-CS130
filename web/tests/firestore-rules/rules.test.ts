@@ -287,15 +287,38 @@ describe("markets/{marketId}", () => {
   });
 });
 
+// Helper: seed a market + its group + alice's membership so the tightened
+// bets/votes read rules (which do `get(market).data.groupId` + isGroupMember)
+// can resolve cleanly. Without the market doc, `get()` returns null and the
+// rule eval throws.
+async function seedMarketWithMember(marketId: string, groupId: string, memberUid: string) {
+  await seed(async (ctx) => {
+    const db = ctx.firestore();
+    await setDoc(doc(db, `markets/${marketId}`), { groupId, status: "OPEN" });
+    await setDoc(doc(db, `groups/${groupId}`), { name: "G" });
+    await setDoc(doc(db, `groups/${groupId}/members/${memberUid}`), { userId: memberUid });
+  });
+}
+
 describe("bets/{betId}", () => {
-  test("signed-in user can read a bet", async () => {
+  test("signed-in member can read a bet on their group's market", async () => {
+    await seedMarketWithMember("m1", "g1", "alice");
     await seed(async (ctx) => {
       await setDoc(doc(ctx.firestore(), "bets/b1"), { marketId: "m1", userId: "alice" });
     });
     await assertSucceeds(getDoc(doc(authed("alice"), "bets/b1")));
   });
 
+  test("signed-in non-member cannot read a bet on another group's market", async () => {
+    await seedMarketWithMember("m1", "g1", "alice");
+    await seed(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), "bets/b1"), { marketId: "m1", userId: "alice" });
+    });
+    await assertFails(getDoc(doc(authed("bob"), "bets/b1")));
+  });
+
   test("unauthenticated user cannot read a bet", async () => {
+    await seedMarketWithMember("m1", "g1", "alice");
     await seed(async (ctx) => {
       await setDoc(doc(ctx.firestore(), "bets/b1"), { marketId: "m1", userId: "alice" });
     });
@@ -310,14 +333,24 @@ describe("bets/{betId}", () => {
 });
 
 describe("votes/{voteId}", () => {
-  test("signed-in user can read a vote", async () => {
+  test("signed-in member can read a vote on their group's market", async () => {
+    await seedMarketWithMember("m1", "g1", "alice");
     await seed(async (ctx) => {
       await setDoc(doc(ctx.firestore(), "votes/v1"), { marketId: "m1", userId: "alice", outcome: true });
     });
     await assertSucceeds(getDoc(doc(authed("alice"), "votes/v1")));
   });
 
+  test("signed-in non-member cannot read a vote on another group's market", async () => {
+    await seedMarketWithMember("m1", "g1", "alice");
+    await seed(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), "votes/v1"), { marketId: "m1", userId: "alice", outcome: true });
+    });
+    await assertFails(getDoc(doc(authed("bob"), "votes/v1")));
+  });
+
   test("unauthenticated user cannot read a vote", async () => {
+    await seedMarketWithMember("m1", "g1", "alice");
     await seed(async (ctx) => {
       await setDoc(doc(ctx.firestore(), "votes/v1"), { marketId: "m1", userId: "alice", outcome: true });
     });
