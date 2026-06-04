@@ -22,10 +22,12 @@ test.describe("Auth guard", () => {
     await expect(page.getByRole("button", { name: /continue with google/i })).toBeVisible();
   });
 
-  test("landing page renders without requiring auth", async ({ page }) => {
-    const response = await page.goto("/");
-    expect(response?.status()).toBeLessThan(400);
-    // Landing should NOT redirect to /auth — the marketing page is public.
-    expect(page.url()).not.toContain("/auth");
+  test("landing page redirects unauthenticated users to /auth", async ({ page }) => {
+    // The landing page (/) is configured to redirect straight to /auth via
+    // next/navigation `redirect()` — no marketing page on the public route.
+    // This is the intentional behavior since PR #76 (dark theme + UX pass).
+    await page.goto("/");
+    await page.waitForURL(/\/auth/, { timeout: 10_000 });
+    expect(page.url()).toContain("/auth");
   });
 });
