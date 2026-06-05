@@ -23,7 +23,7 @@ const MAX_OPENING_STAKE = 100_000;
 // Minimum future-distance for market deadlines in production.
 // Demo / dev environments can opt out via ALLOW_SHORT_DEADLINES=true at the
 // route layer (see /api/v1/markets/route.ts).
-export const MIN_DEADLINE_FUTURE_MS = 60 * 60 * 1000; // 1 hour
+export const MIN_DEADLINE_FUTURE_MS = 60 * 1000; // 1 minute
 
 export type MarketValidateOptions = {
   // When true, the MIN_DEADLINE_FUTURE_MS gate is skipped — any future-dated

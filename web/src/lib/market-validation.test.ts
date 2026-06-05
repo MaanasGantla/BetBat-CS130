@@ -142,9 +142,16 @@ describe("validateMarketCreate — deadline", () => {
     expect(r.value.deadlineDate.toISOString()).toBe(iso);
   });
 
-  it("rejects deadline less than 1 hour in the future by default", () => {
+  it("accepts deadline 30 minutes in the future by default", () => {
     const soon = new Date(Date.now() + 30 * 60 * 1000).toISOString(); // 30 min
-    expectFieldError(validateMarketCreate(validBody({ deadline: soon })), "deadline");
+    const r = validateMarketCreate(validBody({ deadline: soon }));
+    expect(r.ok).toBe(true);
+  });
+
+  it("accepts deadline 5 minutes in the future by default", () => {
+    const soon = new Date(Date.now() + 5 * 60 * 1000).toISOString(); // 5 min
+    const r = validateMarketCreate(validBody({ deadline: soon }));
+    expect(r.ok).toBe(true);
   });
 
   it("rejects deadline 30 seconds in the future by default", () => {
